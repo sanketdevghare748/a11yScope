@@ -1,0 +1,100 @@
+# Production Compose file for deploying prebuilt GHCR images onto a Linux VM
+# without copying any source code to the VM.
+# Usage on Linux VM (only this file + .env are needed):
+#   docker login ghcr.io
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: a11yscope-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-a11yscope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-a11yscope_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-a11yscope}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-a11yscope}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: a11yscope-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: ghcr.io/${GITHUB_OWNER:?Set GITHUB_OWNER in .env}/a11yscope-api:${IMAGE_TAG:-latest}
+    container_name: a11yscope-api
+    restart: unless-stopped
+    shm_size: "1gb"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      LOCAL_STANDALONE: "false"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-a11yscope}:${POSTGRES_PASSWORD:-a11yscope_dev_password}@postgres:5432/${POSTGRES_DB:-a11yscope}?schema=public"
+      REDIS_URL: "redis://redis:6379"
+      API_PORT: "4000"
+      ARTIFACTS_DIR: "/app/artifacts"
+      MAX_STORED_SCANS: "${MAX_STORED_SCANS:-20}"
+      VAULT_ENCRYPTION_KEY: "${VAULT_ENCRYPTION_KEY:?Set VAULT_ENCRYPTION_KEY in .env}"
+      AI_PROVIDER: "${AI_PROVIDER:-none}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+    ports:
+      - "4000:4000"
+    volumes:
+      - artifacts_data:/app/artifacts
+
+  worker:
+    image: ghcr.io/${GITHUB_OWNER:?Set GITHUB_OWNER in .env}/a11yscope-worker:${IMAGE_TAG:-latest}
+    container_name: a11yscope-worker
+    restart: unless-stopped
+    shm_size: "1gb"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      LOCAL_STANDALONE: "false"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-a11yscope}:${POSTGRES_PASSWORD:-a11yscope_dev_password}@postgres:5432/${POSTGRES_DB:-a11yscope}?schema=public"
+      REDIS_URL: "redis://redis:6379"
+      ARTIFACTS_DIR: "/app/artifacts"
+      WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-2}"
+      VAULT_ENCRYPTION_KEY: "${VAULT_ENCRYPTION_KEY:?Set VAULT_ENCRYPTION_KEY in .env}"
+      AI_PROVIDER: "${AI_PROVIDER:-none}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+    volumes:
+      - artifacts_data:/app/artifacts
+
+  web:
+    image: ghcr.io/${GITHUB_OWNER:?Set GITHUB_OWNER in .env}/a11yscope-web:${IMAGE_TAG:-latest}
+    container_name: a11yscope-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
+  redis_data:
+  artifacts_data:

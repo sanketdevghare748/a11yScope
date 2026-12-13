@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  plan      String    @default("starter")
+  createdAt DateTime  @default(now())
+  users     User[]
+  projects  Project[]
+  apiKeys   ApiKey[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  name           String?
+  role           String       @default("member")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+}
+
+model ApiKey {
+  id             String       @id @default(cuid())
+  label          String
+  keyHash        String       @unique
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+}
+
+model Project {
+  id             String        @id @default(cuid())
+  name           String
+  baseUrl        String
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  authProfiles   AuthProfile[]
+  scans          ScanRun[]
+  createdAt      DateTime      @default(now())
+}
+
+model AuthProfile {
+  id                    String    @id @default(cuid())
+  name                  String
+  roleLabel             String    @default("Standard User")
+  authMode              String    // storage_state | login_script | local_bridge
+  encryptedStorageState String?
+  loginConfigJson       Json?
+  projectId             String
+  project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scans                 ScanRun[]
+  createdAt             DateTime  @default(now())
+}
+
+model ScanRun {
+  id               String                 @id @default(cuid())
+  status           String                 @default("queued") // queued | running | completed | failed
+  targetUrl        String
+  score            Int?
+  pagesScanned     Int                    @default(0)
+  statesExplored   Int                    @default(0)
+  totalRawIssues   Int                    @default(0)
+  errorMessage     String?
+  configJson       Json
+  reportJson       Json?
+  projectId        String
+  project          Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  authProfileId    String?
+  authProfile      AuthProfile?           @relation(fields: [authProfileId], references: [id], onDelete: SetNull)
+  issueClusters    IssueClusterRecord[]
+  guidedChecklist  GuidedChecklistEntry[]
+  startedAt        DateTime               @default(now())
+  completedAt      DateTime?
+}
+
+model IssueClusterRecord {
+  id                 String   @id @default(cuid())
+  signature          String
+  ruleId             String
+  wcagCriteria       String[]
+  principle          String
+  level              String
+  engine             String
+  severity           String
+  title              String
+  description        String
+  occurrenceCount    Int      @default(1)
+  affectedUrls       String[]
+  sampleSelector     String
+  sampleHtml         String
+  reproductionSteps  String[]
+  nvdaSpokenActual   String?
+  nvdaSpokenExpected String?
+  fixSuggestion      String?
+  confidence         Float    @default(1.0)
+  needsHumanReview   Boolean  @default(false)
+  scanRunId          String
+  scanRun            ScanRun  @relation(fields: [scanRunId], references: [id], onDelete: Cascade)
+}
+
+model GuidedChecklistEntry {
+  id                    String   @id @default(cuid())
+  criterionId           String
+  name                  String
+  level                 String
+  prompt                String
+  autoCollectedEvidence String
+  status                String   @default("pending") // pending | pass | fail | not_applicable
+  reviewerNotes         String?
+  scanRunId             String
+  scanRun               ScanRun  @relation(fields: [scanRunId], references: [id], onDelete: Cascade)
+
+  @@unique([scanRunId, criterionId])
+}

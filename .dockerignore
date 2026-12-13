@@ -1,0 +1,15 @@
+node_modules
+*/node_modules
+*/*/node_modules
+dist
+*/dist
+*/*/dist
+.next
+*/.next
+*/*/.next
+.git
+.env
+.auth
+artifacts
+*.log
+.DS_Store

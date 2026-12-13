@@ -1,0 +1,23 @@
+{
+  "name": "a11yscope",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-powered interactive web & authenticated app accessibility platform (WCAG 2.2 AA + NVDA + Keyboard/Focus)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=@a11yscope/web run dev",
+    "dev:api": "npm --workspace=@a11yscope/api run dev",
+    "dev:worker": "npm --workspace=@a11yscope/api run worker",
+    "build": "npm --workspace=@a11yscope/shared run build && npm --workspace=@a11yscope/scanner run build && npm --workspace=@a11yscope/api run build && npm --workspace=@a11yscope/web run build",
+    "typecheck": "npm --workspace=@a11yscope/shared run typecheck && npm --workspace=@a11yscope/scanner run typecheck && npm --workspace=@a11yscope/api run typecheck && npm --workspace=@a11yscope/web run typecheck",
+    "db:generate": "npm --workspace=@a11yscope/api run db:generate",
+    "db:push": "npm --workspace=@a11yscope/api run db:push",
+    "scan:cli": "npm --workspace=@a11yscope/scanner run cli --"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

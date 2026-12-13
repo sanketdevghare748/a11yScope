@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>A11yScope Verification Fixture (Intentional WCAG 2.2 AA &amp; NVDA Failures)</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding-top: 72px; }
+    .sticky-header { position: fixed; top: 0; left: 0; right: 0; height: 64px; background: #0f172a; color: #fff; padding: 16px; z-index: 50; }
+    .no-focus:focus { outline: none; }
+    .tiny-btn { width: 16px; height: 16px; padding: 0; font-size: 10px; }
+    .fake-btn { cursor: pointer; display: inline-block; padding: 8px 12px; background: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="sticky-header">Sticky Header (Tests 2.4.11 Focus Not Obscured)</div>
+
+  <nav><a href="#a">Home</a></nav>
+  <nav><a href="#b">Read more</a></nav>
+
+  <h1>Controlled Accessibility Test Fixture</h1>
+  <h4>Skipped Heading Level (H1 directly to H4)</h4>
+  <img src="chart.png" alt="Image of chart" />
+
+  <!-- 2.1.1 Non-semantic clickable element -->
+  <div class="fake-btn" onclick="alert('clicked')">Fake Div Button</div>
+
+  <!-- 2.4.7 Invisible focus indicator -->
+  <button class="no-focus" type="button">Invisible Focus Button</button>
+
+  <!-- 2.5.8 Target size smaller than 24x24px placed adjacent to another tiny button -->
+  <div>
+    <button class="tiny-btn" type="button">1</button>
+    <button class="tiny-btn" type="button">2</button>
+  </div>
+
+  <!-- 2.5.3 Label in Name mismatch + 4.1.2 unnamed icon button + redundant role -->
+  <button type="button" aria-label="Dismiss dialog">Close</button>
+  <button type="button" aria-label="Save button">Save</button>
+  <button type="button" aria-label=""></button>
+</body>
+</html>

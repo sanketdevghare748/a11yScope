@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+.auth/
+*.storageState.json
+artifacts/
+*.log
+.DS_Store

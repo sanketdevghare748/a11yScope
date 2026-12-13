@@ -1,0 +1,32 @@
+{
+  "folders": [
+    {
+      "name": "a11yscope (Root)",
+      "path": "."
+    },
+    {
+      "name": "apps/web (Next.js Dashboard)",
+      "path": "apps/web"
+    },
+    {
+      "name": "apps/api (Fastify + Prisma + Worker)",
+      "path": "apps/api"
+    },
+    {
+      "name": "packages/scanner (Playwright + Keyboard + NVDA)",
+      "path": "packages/scanner"
+    },
+    {
+      "name": "packages/shared (WCAG 2.2 Catalog & Types)",
+      "path": "packages/shared"
+    }
+  ],
+  "settings": {
+    "typescript.tsdk": "node_modules/typescript/lib",
+    "files.exclude": {
+      "**/node_modules": true,
+      "**/.next": true,
+      "**/dist": true
+    }
+  }
+}
