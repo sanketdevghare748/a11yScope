@@ -4,8 +4,12 @@
   color-scheme: light;
 }
 
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
 *:focus-visible {
-  outline: 3px solid #1d4ed8;
+  outline: 2.5px solid #2563eb;
   outline-offset: 2px;
 }
 
@@ -16,12 +20,13 @@
   background: #1d4ed8;
   color: #ffffff;
   padding: 10px 16px;
-  font-weight: 700;
+  font-weight: 600;
+  font-size: 0.875rem;
   z-index: 100;
 }
 
 .skip-link:focus {
   left: 12px;
   top: 12px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
