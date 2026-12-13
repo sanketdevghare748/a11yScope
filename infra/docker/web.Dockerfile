@@ -8,7 +8,8 @@ COPY packages/scanner/package.json packages/scanner/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 
-RUN npm ci --omit=optional --workspace=@a11yscope/shared --workspace=@a11yscope/web
+# Keep optional dependencies so Tailwind v4 (@tailwindcss/oxide), lightningcss, and @next/swc native binaries install
+RUN npm ci --workspace=@a11yscope/shared --workspace=@a11yscope/web
 
 COPY packages/shared packages/shared
 COPY apps/web apps/web
