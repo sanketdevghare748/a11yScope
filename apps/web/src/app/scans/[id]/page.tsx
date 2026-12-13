@@ -7,6 +7,8 @@ import type { GuidedChecklistItem, ScanProgressLogEntry, ScanReport } from '@a11
 import { getApiUrl } from '../../../lib/api-url';
 import {
   CheckCircleIcon,
+  CheckIcon,
+  CopyIcon,
   DownloadIcon,
   ExternalLinkIcon,
   SearchIcon,
@@ -65,6 +67,7 @@ export default function ScanReportPage() {
   const [showDismissed, setShowDismissed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPageIdx, setSelectedPageIdx] = useState(0);
+  const [updatingClusterId, setUpdatingClusterId] = useState<string | null>(null);
 
   // Matrix & speech filters
   const [matrixStatusFilter, setMatrixStatusFilter] = useState<string>('all');
@@ -73,8 +76,10 @@ export default function ScanReportPage() {
 
   // Manual review checklist state
   const [savingCriterion, setSavingCriterion] = useState<string | null>(null);
+  const [savedNoteId, setSavedNoteId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [copiedLogs, setCopiedLogs] = useState(false);
 
   // Batch continuation & modal state
   const [selectedNextUrls, setSelectedNextUrls] = useState<string[]>([]);
@@ -170,21 +175,27 @@ export default function ScanReportPage() {
   }
 
   async function updateIssueReview(clusterId: string, reviewStatus: 'open' | 'confirmed' | 'dismissed') {
-    const res = await fetch(`${getApiUrl()}/api/scans/${params.id}/issues/${clusterId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reviewStatus }),
-    });
-    if (res.ok) {
-      const result = (await res.json()) as { score: number; reviewStatus: string };
-      setFeedbackMsg(`Updated issue status to "${reviewStatus}" (Score recalculated: ${result.score}/100).`);
-      await fetchScan();
+    setUpdatingClusterId(clusterId);
+    try {
+      const res = await fetch(`${getApiUrl()}/api/scans/${params.id}/issues/${clusterId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewStatus }),
+      });
+      if (res.ok) {
+        const result = (await res.json()) as { score: number; reviewStatus: string };
+        setFeedbackMsg(`Updated issue status to "${reviewStatus}" (Score recalculated: ${result.score}/100).`);
+        await fetchScan();
+      }
+    } finally {
+      setUpdatingClusterId(null);
     }
   }
 
   async function updateChecklist(
     criterionId: string,
     status: 'pending' | 'pass' | 'fail' | 'not_applicable',
+    isNoteSave = false,
   ) {
     setSavingCriterion(criterionId);
     setFeedbackMsg(null);
@@ -199,6 +210,10 @@ export default function ScanReportPage() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       await fetchScan();
+      if (isNoteSave) {
+        setSavedNoteId(criterionId);
+        setTimeout(() => setSavedNoteId((curr) => (curr === criterionId ? null : curr)), 2000);
+      }
       setFeedbackMsg(`Saved manual review for WCAG ${criterionId}: ${status.replace('_', ' ').toUpperCase()}`);
     } catch (err) {
       setFeedbackMsg(`Error saving manual review for ${criterionId}: ${(err as Error).message}`);
@@ -254,9 +269,9 @@ export default function ScanReportPage() {
 
   if (!scan) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-700" />
-        <p className="text-sm font-medium text-slate-600">Loading accessibility compliance report...</p>
+      <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)]">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-[var(--border-card)] border-t-[var(--brand)]" />
+        <p className="text-sm font-medium text-[var(--text-secondary)]">Loading accessibility compliance report...</p>
       </div>
     );
   }
@@ -278,11 +293,17 @@ export default function ScanReportPage() {
             onClick={() => {
               const txt = entries.map((e) => `${e.timestamp} [${e.phase}] ${e.message}`).join('\n');
               void navigator.clipboard?.writeText(txt);
-              setFeedbackMsg('Copied execution logs to clipboard.');
+              setCopiedLogs(true);
+              setTimeout(() => setCopiedLogs(false), 2000);
             }}
-            className="rounded border border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+              copiedLogs
+                ? 'border-emerald-500 bg-emerald-600 text-white'
+                : 'border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
           >
-            Copy
+            {copiedLogs ? <CheckIcon className="h-3 w-3" /> : <CopyIcon className="h-3 w-3" />}
+            {copiedLogs ? 'Copied!' : 'Copy'}
           </button>
         </div>
       </div>
@@ -296,7 +317,7 @@ export default function ScanReportPage() {
               <span
                 className={
                   entry.level === 'error'
-                    ? 'font-bold text-red-400'
+                    ? 'font-bold text-rose-400'
                     : entry.level === 'action'
                       ? 'font-bold text-amber-300'
                       : 'font-bold text-sky-400'
@@ -315,40 +336,41 @@ export default function ScanReportPage() {
   return (
     <div className="space-y-6">
       {/* Report Top Bar */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+      <div className="relative overflow-hidden rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-6 shadow-xs">
+        <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundImage: 'var(--brand-gradient)' }} />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-              <Link href="/" className="font-semibold text-blue-700 hover:underline">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-muted)]">
+              <Link href="/" className="font-semibold text-[var(--brand)] hover:underline">
                 Workspace
               </Link>
               <span>/</span>
               <span>Audit Report</span>
-              <span className="font-mono text-slate-400">({scan.id})</span>
+              <span className="font-mono">({scan.id})</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="truncate text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
+              <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
                 {scan.targetUrl}
               </h1>
               <ScanStatusBadge status={scan.status} />
             </div>
 
             {report && (
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600">
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium">
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <span className="rounded-md bg-[var(--brand-soft)] px-2.5 py-0.5 font-semibold text-[var(--brand-text)]">
                   {report.pagesScanned} page(s) crawled
                 </span>
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium">
+                <span className="rounded-md bg-[var(--bg-subtle)] px-2.5 py-0.5 font-medium text-[var(--text-secondary)]">
                   {report.statesExplored} interactive states
                 </span>
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium">
+                <span className="rounded-md bg-[var(--bg-subtle)] px-2.5 py-0.5 font-medium text-[var(--text-secondary)]">
                   AI:{' '}
                   {report.aiProviderUsed === 'none'
                     ? 'Deterministic Only'
                     : `${report.aiProviderUsed} (${report.aiModelUsed || 'default'})`}
                 </span>
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium">
+                <span className="rounded-md bg-[var(--bg-subtle)] px-2.5 py-0.5 font-medium text-[var(--text-secondary)]">
                   Best Practices: {report.includeBestPractices ? 'Included' : 'Excluded'}
                 </span>
               </div>
@@ -361,23 +383,24 @@ export default function ScanReportPage() {
                 type="button"
                 disabled={continuingBatch}
                 onClick={() => handleContinueScan(undefined, 5)}
-                className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-800 disabled:opacity-60"
+                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
               >
-                Scan Next {Math.min(5, pendingPages.length)} Pages
+                {continuingBatch ? 'Queuing Batch...' : `Scan Next ${Math.min(5, pendingPages.length)} Pages`}
               </button>
             )}
             {report && (
               <>
                 <a
                   href={`${apiBase}/api/scans/${scan.id}/pdf`}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--brand)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand-text)]"
                 >
                   <DownloadIcon className="h-3.5 w-3.5" />
                   PDF Report
                 </a>
                 <a
                   href={`${apiBase}/api/scans/${scan.id}/vpat`}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-blue-800"
+                  style={{ backgroundImage: 'var(--brand-gradient)' }}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:brightness-110"
                 >
                   <DownloadIcon className="h-3.5 w-3.5" />
                   VPAT 2.5
@@ -388,7 +411,7 @@ export default function ScanReportPage() {
               type="button"
               onClick={() => setShowDeleteModal(true)}
               aria-label="Delete report"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-100 px-3.5 py-2 text-xs font-semibold text-rose-900 hover:bg-rose-600 hover:text-white"
             >
               <TrashIcon className="h-3.5 w-3.5" />
               Delete
@@ -401,7 +424,7 @@ export default function ScanReportPage() {
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-medium text-blue-900"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-100 px-4 py-2.5 text-sm font-medium text-emerald-950"
         >
           <span className="flex items-center gap-2">
             <CheckCircleIcon className="h-4 w-4 shrink-0" />
@@ -411,7 +434,7 @@ export default function ScanReportPage() {
             type="button"
             onClick={() => setFeedbackMsg(null)}
             aria-label="Dismiss notification"
-            className="rounded p-1 hover:bg-blue-100"
+            className="rounded-lg p-1 hover:bg-emerald-200"
           >
             <XIcon className="h-4 w-4" />
           </button>
@@ -420,14 +443,13 @@ export default function ScanReportPage() {
 
       {!report ? (
         <div className="space-y-5">
-          {/* Live Execution Stepper */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-6 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
                 {scan.errorMessage ? `Audit Failed: ${scan.errorMessage}` : 'Audit Execution Pipeline'}
               </h2>
               {!scan.errorMessage && (
-                <span className="text-xs font-medium text-blue-700">Auto-refreshing every 1.5s</span>
+                <span className="text-xs font-semibold text-[var(--brand)]">Auto-refreshing every 1.5s</span>
               )}
             </div>
             <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-5">
@@ -439,16 +461,16 @@ export default function ScanReportPage() {
                     key={stage.id}
                     className={`rounded-xl border px-3 py-2.5 text-xs font-semibold ${
                       done
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
                         : active
-                          ? 'border-blue-300 bg-blue-50 text-blue-900'
-                          : 'border-slate-200 bg-slate-50 text-slate-500'
+                          ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-text)]'
+                          : 'border-[var(--border-card)] bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <span
                         className={`h-2 w-2 rounded-full ${
-                          done ? 'bg-emerald-600' : active ? 'animate-pulse bg-blue-600' : 'bg-slate-300'
+                          done ? 'bg-emerald-600' : active ? 'animate-pulse bg-[var(--brand)]' : 'bg-slate-400'
                         }`}
                       />
                       <span>{stage.label}</span>
@@ -464,7 +486,7 @@ export default function ScanReportPage() {
         <>
           {(scan.status === 'running' || scan.status === 'queued') && (
             <div className="space-y-3">
-              <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900">
+              <div className="rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-4 py-3 text-sm font-semibold text-[var(--brand-text)]">
                 Scanning additional pages &amp; merging findings into this unified report...
               </div>
               {renderLogConsole(logs.slice(-12), 'Live Continuation Stream')}
@@ -473,19 +495,30 @@ export default function ScanReportPage() {
 
           {/* Executive Summary KPI Row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="flex items-center gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+            <div className="flex items-center gap-4 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
               <ScoreRing score={report.score} size={72} />
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Readiness Score</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Readiness Score</div>
                 <div className={`mt-0.5 text-base font-bold ${getScoreColors(report.score).text}`}>
                   {getScoreColors(report.score).label}
                 </div>
-                <div className="text-xs text-slate-500">WCAG 2.2 AA</div>
+                <div className="text-xs text-[var(--text-muted)]">WCAG 2.2 AA</div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
-              <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Severity Breakdown</div>
+            <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <span>Severity Filter</span>
+                {severityFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setSeverityFilter('all')}
+                    className="font-bold text-[var(--brand)] hover:underline"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
               <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-xs">
                 {(
                   [
@@ -494,46 +527,50 @@ export default function ScanReportPage() {
                     ['moderate', 'Moderate', severityCounts.moderate],
                     ['minor', 'Minor', severityCounts.minor],
                   ] as const
-                ).map(([sev, label, count]) => (
-                  <button
-                    key={sev}
-                    type="button"
-                    onClick={() => {
-                      setSeverityFilter(sev);
-                      setActiveTab('issues');
-                    }}
-                    className={`flex items-center justify-between rounded-md border px-2 py-1 font-semibold hover:opacity-85 ${getSeverityBadgeClass(sev)}`}
-                  >
-                    <span>{label}</span>
-                    <span className="tabular-nums">{count}</span>
-                  </button>
-                ))}
+                ).map(([sev, label, count]) => {
+                  const isActive = severityFilter === sev;
+                  return (
+                    <button
+                      key={sev}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        setSeverityFilter(isActive ? 'all' : sev);
+                        setActiveTab('issues');
+                      }}
+                      className={`flex items-center justify-between rounded-lg border px-2.5 py-1 font-semibold transition-all hover:brightness-95 ${getSeverityBadgeClass(sev, isActive)}`}
+                    >
+                      <span>{label}</span>
+                      <span className="tabular-nums">{count}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
-              <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Root-Cause Clusters</div>
+            <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
+              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Root-Cause Clusters</div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-bold tabular-nums text-slate-900">{report.clusteredIssues.length}</span>
-                <span className="text-xs text-slate-500">({report.totalRawIssues} raw events)</span>
+                <span className="text-3xl font-bold tabular-nums text-[var(--text-primary)]">{report.clusteredIssues.length}</span>
+                <span className="text-xs text-[var(--text-muted)]">({report.totalRawIssues} raw events)</span>
               </div>
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-[var(--text-muted)]">
                 Audited {report.selectedWcagCriteria?.length || 55}/55 WCAG criteria
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
-              <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Human QA Checklist</div>
+            <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
+              <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Human QA Checklist</div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-bold tabular-nums text-amber-700">
+                <span className="text-3xl font-bold tabular-nums text-amber-500">
                   {checklistItems.filter((i) => i.status === 'pending').length}
                 </span>
-                <span className="text-xs text-slate-500">/ {checklistItems.length} pending</span>
+                <span className="text-xs text-[var(--text-muted)]">/ {checklistItems.length} pending</span>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('checklist')}
-                className="mt-2 text-xs font-semibold text-blue-700 hover:underline"
+                className="mt-2 text-xs font-semibold text-[var(--brand)] hover:underline"
               >
                 Review pending checks &rarr;
               </button>
@@ -541,7 +578,7 @@ export default function ScanReportPage() {
           </div>
 
           {/* Navigation Tabs */}
-          <div role="tablist" aria-label="Audit Report Sections" className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs">
+          <div role="tablist" aria-label="Audit Report Sections" className="flex flex-wrap gap-1.5 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-1.5 shadow-2xs">
             {(
               [
                 ['issues', `Issues (${report.clusteredIssues.length})`],
@@ -552,52 +589,56 @@ export default function ScanReportPage() {
                 ['checklist', `Manual QA (${checklistItems.length})`],
                 ['logs', `Logs (${logs.length})`],
               ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                role="tab"
-                aria-selected={activeTab === key}
-                onClick={() => setActiveTab(key)}
-                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                  activeTab === key
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([key, label]) => {
+              const active = activeTab === key;
+              return (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(key)}
+                  style={active ? { backgroundImage: 'var(--brand-gradient)' } : undefined}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                    active
+                      ? 'text-white shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
           {/* TAB 1: Clustered Issues */}
           {activeTab === 'issues' && (
             <section className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs md:grid-cols-5">
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-2xs md:grid-cols-5">
                 <div>
-                  <label htmlFor="search-issues" className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="search-issues" className="block text-xs font-semibold text-[var(--text-secondary)]">
                     Search Issues / Selector / WCAG
                   </label>
                   <div className="relative mt-1">
-                    <SearchIcon className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                    <SearchIcon className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
                     <input
                       id="search-issues"
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="e.g. 2.4.7, button, focus..."
-                      className="w-full rounded-lg border border-slate-300 py-1.5 pl-8 pr-2.5 text-xs placeholder:text-slate-400"
+                      className="w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] py-1.5 pl-8 pr-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                     />
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="engine-filter" className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="engine-filter" className="block text-xs font-semibold text-[var(--text-secondary)]">
                     Engine / Source
                   </label>
                   <select
                     id="engine-filter"
                     value={engineFilter}
                     onChange={(e) => setEngineFilter(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    className="mt-1 w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
                   >
                     <option value="all">All Engines ({report.clusteredIssues.length})</option>
                     <option value="E3_SCREEN_READER_NVDA">
@@ -615,14 +656,14 @@ export default function ScanReportPage() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="severity-filter" className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="severity-filter" className="block text-xs font-semibold text-[var(--text-secondary)]">
                     Severity
                   </label>
                   <select
                     id="severity-filter"
                     value={severityFilter}
                     onChange={(e) => setSeverityFilter(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    className="mt-1 w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
                   >
                     <option value="all">All Severities</option>
                     <option value="critical">Critical</option>
@@ -632,14 +673,14 @@ export default function ScanReportPage() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="confidence-filter" className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="confidence-filter" className="block text-xs font-semibold text-[var(--text-secondary)]">
                     Confidence
                   </label>
                   <select
                     id="confidence-filter"
                     value={confidenceFilter}
                     onChange={(e) => setConfidenceFilter(e.target.value as 'all' | 'verified' | 'likely' | 'needs_review')}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    className="mt-1 w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
                   >
                     <option value="verified">Verified High Confidence (&ge; 90%)</option>
                     <option value="likely">Likely &amp; Verified (&ge; 75%)</option>
@@ -647,24 +688,24 @@ export default function ScanReportPage() {
                     <option value="needs_review">Needs Human Review (&lt; 75%)</option>
                   </select>
                 </div>
-                <div className="flex flex-col justify-end gap-1.5 text-xs text-slate-600">
+                <div className="flex flex-col justify-end gap-1.5 text-xs text-[var(--text-secondary)]">
                   <label className="flex cursor-pointer items-center gap-1.5 font-medium">
                     <input
                       type="checkbox"
                       checked={showDismissed}
                       onChange={(e) => setShowDismissed(e.target.checked)}
-                      className="accent-blue-700"
+                      className="accent-[var(--brand)]"
                     />
                     Show dismissed items
                   </label>
                   <span className="tabular-nums">
-                    Showing <strong>{filteredIssues.length}</strong> of {report.clusteredIssues.length} clusters
+                    Showing <strong className="text-[var(--text-primary)]">{filteredIssues.length}</strong> of {report.clusteredIssues.length} clusters
                   </span>
                 </div>
               </div>
 
               {filteredIssues.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-10 text-center text-sm text-[var(--text-muted)]">
                   No issue clusters match your active filters. Try selecting &ldquo;All Detections&rdquo; or resetting severity filters.
                 </div>
               ) : (
@@ -672,16 +713,19 @@ export default function ScanReportPage() {
                   const screenshotUrl = issue.screenshotPath
                     ? `${apiBase}/api/artifacts/${issue.screenshotPath}`
                     : null;
+                  const isConfirmed = issue.reviewStatus === 'confirmed';
+                  const isDismissed = issue.reviewStatus === 'dismissed';
+                  const isUpdating = updatingClusterId === issue.clusterId;
 
                   return (
                     <article
                       key={issue.clusterId}
-                      className={`rounded-2xl border bg-white p-5 shadow-2xs transition-colors ${
-                        issue.reviewStatus === 'dismissed'
-                          ? 'border-slate-200 opacity-65'
-                          : issue.reviewStatus === 'confirmed'
-                            ? 'border-emerald-300 bg-emerald-50/15'
-                            : 'border-slate-200'
+                      className={`rounded-2xl border bg-[var(--bg-card)] p-5 shadow-2xs transition-all ${
+                        isDismissed
+                          ? 'border-[var(--border-card)] opacity-65'
+                          : isConfirmed
+                            ? 'border-emerald-400 ring-1 ring-emerald-400/30'
+                            : 'border-[var(--border-card)]'
                       }`}
                     >
                       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -693,53 +737,48 @@ export default function ScanReportPage() {
                               >
                                 {issue.severity}
                               </span>
-                              <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                              <span className="rounded-md border border-[var(--border-card)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
                                 {issue.isBestPractice
                                   ? 'Best Practice'
                                   : `WCAG ${issue.wcagCriteria.join(', ')} (Level ${issue.level})`}
                               </span>
-                              <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                              <span className="rounded-md border border-[var(--brand-border)] bg-[var(--brand-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--brand-text)]">
                                 {getEngineDisplayName(issue.engine)}
                               </span>
-                              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-800">
+                              <span className="rounded-md border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-900">
                                 {Math.round(issue.confidence * 100)}% conf.
                               </span>
-                              {issue.reviewStatus && issue.reviewStatus !== 'open' && (
-                                <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-bold uppercase text-white">
-                                  {issue.reviewStatus}
-                                </span>
-                              )}
                             </div>
-                            <span className="text-xs font-semibold tabular-nums text-slate-600">
+                            <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
                               {issue.occurrenceCount}x across {issue.affectedUrls.length} page(s)
                             </span>
                           </div>
 
-                          <h2 className="mt-2.5 text-base font-bold text-slate-950">{issue.title}</h2>
-                          <p className="mt-1 text-sm leading-relaxed text-slate-700">{issue.description}</p>
+                          <h2 className="mt-2.5 text-base font-bold text-[var(--text-primary)]">{issue.title}</h2>
+                          <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">{issue.description}</p>
 
-                          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800">
+                          <div className="mt-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-subtle)] p-3 font-mono text-xs text-[var(--text-primary)]">
                             <div className="break-all">
-                              <span className="font-semibold text-slate-500">Selector:</span> {issue.sampleSelector}
+                              <span className="font-semibold text-[var(--text-muted)]">Selector:</span> {issue.sampleSelector}
                             </div>
-                            <div className="mt-1 break-all text-slate-500">
+                            <div className="mt-1 break-all text-[var(--text-muted)]">
                               <span className="font-semibold">HTML:</span> {issue.sampleHtml}
                             </div>
                           </div>
 
-                          <div className="mt-2.5 text-xs text-slate-600">
+                          <div className="mt-2.5 text-xs text-[var(--text-secondary)]">
                             <strong>Steps:</strong> {issue.reproductionSteps.join(' -> ')}
                           </div>
 
                           {issue.affectedUrls.length > 0 && (
                             <div className="mt-2 flex flex-wrap gap-1.5">
                               {issue.affectedUrls.slice(0, 4).map((u) => (
-                                <span key={u} className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700">
+                                <span key={u} className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
                                   {u}
                                 </span>
                               ))}
                               {issue.affectedUrls.length > 4 && (
-                                <span className="text-[11px] text-slate-500">
+                                <span className="text-[11px] text-[var(--text-muted)]">
                                   +{issue.affectedUrls.length - 4} more page(s)
                                 </span>
                               )}
@@ -747,13 +786,13 @@ export default function ScanReportPage() {
                           )}
 
                           {issue.nvdaSpokenActual && (
-                            <div className="mt-3 rounded-xl border border-purple-200 bg-purple-50 p-3 text-xs text-purple-950">
+                            <div className="mt-3 rounded-xl border border-purple-300 bg-purple-100 p-3 text-xs text-purple-950">
                               <strong>NVDA / SR Output:</strong> &ldquo;{issue.nvdaSpokenActual}&rdquo; &rarr;{' '}
                               <strong>Expected:</strong> &ldquo;{issue.nvdaSpokenExpected}&rdquo;
                             </div>
                           )}
                           {issue.fixSuggestion && (
-                            <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-950">
+                            <div className="mt-2.5 rounded-xl border border-emerald-300 bg-emerald-100 p-3 text-xs text-emerald-950">
                               <strong>Recommended Fix:</strong> {issue.fixSuggestion}
                             </div>
                           )}
@@ -761,23 +800,37 @@ export default function ScanReportPage() {
                           <div className="mt-3.5 flex flex-wrap gap-2">
                             <button
                               type="button"
-                              onClick={() => updateIssueReview(issue.clusterId, 'confirmed')}
-                              className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                              disabled={isUpdating}
+                              aria-pressed={isConfirmed}
+                              onClick={() => updateIssueReview(issue.clusterId, isConfirmed ? 'open' : 'confirmed')}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all disabled:opacity-60 ${
+                                isConfirmed
+                                  ? 'border-emerald-700 bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
+                                  : 'border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-600 hover:text-white'
+                              }`}
                             >
-                              Confirm Valid
+                              {isConfirmed && <CheckIcon className="h-3.5 w-3.5" />}
+                              {isConfirmed ? 'Confirmed Valid' : 'Confirm Valid'}
                             </button>
                             <button
                               type="button"
-                              onClick={() => updateIssueReview(issue.clusterId, 'dismissed')}
-                              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                              disabled={isUpdating}
+                              aria-pressed={isDismissed}
+                              onClick={() => updateIssueReview(issue.clusterId, isDismissed ? 'open' : 'dismissed')}
+                              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all disabled:opacity-60 ${
+                                isDismissed
+                                  ? 'border-slate-800 bg-slate-800 text-white shadow-xs hover:bg-slate-900'
+                                  : 'border-[var(--border-input)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-slate-700 hover:text-white'
+                              }`}
                             >
-                              Dismiss (False Positive)
+                              {isDismissed ? 'Dismissed' : 'Dismiss (False Positive)'}
                             </button>
                             {issue.reviewStatus && issue.reviewStatus !== 'open' && (
                               <button
                                 type="button"
+                                disabled={isUpdating}
                                 onClick={() => updateIssueReview(issue.clusterId, 'open')}
-                                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                                className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                               >
                                 Reopen
                               </button>
@@ -796,20 +849,20 @@ export default function ScanReportPage() {
                                   caption: `${issue.title} — ${issue.sampleSelector}`,
                                 })
                               }
-                              className="group block overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-left shadow-2xs hover:border-blue-400"
+                              className="group block overflow-hidden rounded-xl border border-[var(--border-card)] bg-slate-950 text-left shadow-2xs hover:border-[var(--brand)]"
                             >
                               <img
                                 src={screenshotUrl}
                                 alt={`Annotated screenshot highlighting ${issue.title}`}
                                 className="h-auto w-full object-contain transition-transform group-hover:scale-[1.01]"
                               />
-                              <div className="flex items-center justify-center gap-1.5 border-t border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700">
+                              <div className="flex items-center justify-center gap-1.5 border-t border-[var(--border-card)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-semibold text-[var(--brand)] group-hover:bg-[var(--brand-soft)]">
                                 <ExternalLinkIcon className="h-3.5 w-3.5" />
                                 Inspect Visual Evidence
                               </div>
                             </button>
                           ) : (
-                            <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500">
+                            <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-[var(--border-input)] bg-[var(--bg-subtle)] p-3 text-center text-xs text-[var(--text-muted)]">
                               Page-level rule (no element crop)
                             </div>
                           )}
@@ -825,14 +878,14 @@ export default function ScanReportPage() {
           {/* TAB 2: Pages & Discovery */}
           {activeTab === 'pages' && (
             <section className="space-y-5">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-                <h2 className="text-base font-bold text-slate-950">
+              <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-2xs">
+                <h2 className="text-base font-bold text-[var(--text-primary)]">
                   Pages Already Audited ({report.pageResults.length})
                 </h2>
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <tr className="border-b border-[var(--border-card)] text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                         <th className="py-2.5 pr-3">Page URL</th>
                         <th className="py-2.5 pr-3">Score</th>
                         <th className="py-2.5 pr-3">States</th>
@@ -842,55 +895,67 @@ export default function ScanReportPage() {
                         <th className="py-2.5 text-right">Tab Map</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {report.pageResults.map((p, idx) => (
-                        <tr key={p.url} className="hover:bg-slate-50">
-                          <td className="py-3 pr-3 font-medium text-slate-900">{p.url}</td>
-                          <td className="py-3 pr-3 font-bold tabular-nums text-blue-700">{p.pageScore}/100</td>
-                          <td className="py-3 pr-3 tabular-nums">{p.stateCount}</td>
-                          <td className="py-3 pr-3">
-                            <span
-                              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                                p.reflowPassed ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
-                              }`}
-                            >
-                              {p.reflowPassed ? 'PASS' : 'FAIL'}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-3">
-                            <span
-                              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                                p.textSpacingPassed ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
-                              }`}
-                            >
-                              {p.textSpacingPassed ? 'PASS' : 'FAIL'}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-3 tabular-nums">{p.rawIssues.length}</td>
-                          <td className="py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedPageIdx(idx)}
-                              className="rounded-lg border border-slate-200 px-2.5 py-1 font-semibold text-blue-700 hover:bg-blue-50"
-                            >
-                              View Map
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                    <tbody className="divide-y divide-[var(--border-card)]">
+                      {report.pageResults.map((p, idx) => {
+                        const selected = selectedPageIdx === idx;
+                        return (
+                          <tr
+                            key={p.url}
+                            className={`transition-colors ${selected ? 'bg-[var(--brand-soft)]' : 'hover:bg-[var(--bg-hover)]'}`}
+                          >
+                            <td className="py-3 pr-3 font-medium text-[var(--text-primary)]">{p.url}</td>
+                            <td className="py-3 pr-3 font-bold tabular-nums text-[var(--brand)]">{p.pageScore}/100</td>
+                            <td className="py-3 pr-3 tabular-nums text-[var(--text-secondary)]">{p.stateCount}</td>
+                            <td className="py-3 pr-3">
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                  p.reflowPassed ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'
+                                }`}
+                              >
+                                {p.reflowPassed ? 'PASS' : 'FAIL'}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-3">
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                  p.textSpacingPassed ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'
+                                }`}
+                              >
+                                {p.textSpacingPassed ? 'PASS' : 'FAIL'}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-3 tabular-nums text-[var(--text-secondary)]">{p.rawIssues.length}</td>
+                            <td className="py-3 text-right">
+                              <button
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => setSelectedPageIdx(idx)}
+                                style={selected ? { backgroundColor: 'var(--brand)' } : undefined}
+                                className={`rounded-lg border px-2.5 py-1 font-semibold transition-all ${
+                                  selected
+                                    ? 'border-transparent text-white shadow-xs'
+                                    : 'border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--brand-text)] hover:bg-[var(--brand-soft)]'
+                                }`}
+                              >
+                                {selected ? 'Viewing Map' : 'View Map'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               </div>
 
               {pendingPages.length > 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-2xs">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-bold text-slate-950">
+                      <h3 className="text-base font-bold text-[var(--text-primary)]">
                         Discovered Remaining Pages ({pendingPages.length})
                       </h3>
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-[var(--text-secondary)]">
                         Scan the next batch or choose specific URLs to merge into this report.
                       </p>
                     </div>
@@ -899,18 +964,28 @@ export default function ScanReportPage() {
                         type="button"
                         disabled={continuingBatch || scan.status === 'running'}
                         onClick={() => handleContinueScan(undefined, 5)}
-                        className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                       >
                         Scan Next {Math.min(5, pendingPages.length)} Unique Pages
                       </button>
                       <button
                         type="button"
+                        aria-pressed={selectedNextUrls.length === pendingPages.length}
                         onClick={() =>
                           setSelectedNextUrls(
                             selectedNextUrls.length === pendingPages.length ? [] : pendingPages.map((p) => p.url),
                           )
                         }
-                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        style={
+                          selectedNextUrls.length === pendingPages.length
+                            ? { backgroundColor: 'var(--brand)' }
+                            : undefined
+                        }
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                          selectedNextUrls.length === pendingPages.length
+                            ? 'border-transparent text-white'
+                            : 'border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                        }`}
                       >
                         {selectedNextUrls.length === pendingPages.length ? 'Unselect All' : 'Select All'}
                       </button>
@@ -919,7 +994,8 @@ export default function ScanReportPage() {
                           type="button"
                           disabled={continuingBatch || scan.status === 'running'}
                           onClick={() => handleContinueScan(selectedNextUrls)}
-                          className="rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                          style={{ backgroundImage: 'var(--brand-gradient)' }}
+                          className="rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:brightness-110 disabled:opacity-60"
                         >
                           Scan Selected ({selectedNextUrls.length}) &amp; Merge
                         </button>
@@ -929,7 +1005,10 @@ export default function ScanReportPage() {
 
                   <div className="mt-4 max-h-72 space-y-1.5 overflow-y-auto pr-1">
                     {pendingPages.map((p) => (
-                      <label key={p.url} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2 text-xs hover:bg-slate-50">
+                      <label
+                        key={p.url}
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--border-card)] px-3 py-2 text-xs hover:bg-[var(--bg-hover)]"
+                      >
                         <span className="flex items-center gap-2 truncate">
                           <input
                             type="checkbox"
@@ -939,11 +1018,11 @@ export default function ScanReportPage() {
                                 prev.includes(p.url) ? prev.filter((u) => u !== p.url) : [...prev, p.url],
                               )
                             }
-                            className="accent-blue-700"
+                            className="accent-[var(--brand)]"
                           />
-                          <span className="truncate font-medium text-slate-800">{p.url}</span>
+                          <span className="truncate font-medium text-[var(--text-primary)]">{p.url}</span>
                         </span>
-                        <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
+                        <span className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
                           {p.template}
                         </span>
                       </label>
@@ -953,9 +1032,9 @@ export default function ScanReportPage() {
               )}
 
               {activePage?.tabOrderOverlayPath && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-2xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-slate-950">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
                       Visual Tab-Order Map for {activePage.url} (Blue = Visible Focus, Red = Invisible Focus)
                     </h3>
                     <button
@@ -967,7 +1046,7 @@ export default function ScanReportPage() {
                           caption: `Tab Order Overlay — ${activePage.url}`,
                         })
                       }
-                      className="text-xs font-semibold text-blue-700 hover:underline"
+                      className="rounded-lg border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3 py-1 text-xs font-semibold text-[var(--brand-text)] hover:brightness-95"
                     >
                       Open Fullscreen
                     </button>
@@ -975,7 +1054,7 @@ export default function ScanReportPage() {
                   <img
                     src={`${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`}
                     alt={`Numbered keyboard tab order overlay for ${activePage.url}`}
-                    className="mt-3 max-w-full cursor-pointer rounded-xl border border-slate-200"
+                    className="mt-3 max-w-full cursor-pointer rounded-xl border border-[var(--border-card)]"
                     onClick={() =>
                       setLightbox({
                         src: `${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`,
@@ -991,14 +1070,14 @@ export default function ScanReportPage() {
 
           {/* TAB 3: Keyboard & Focus */}
           {activeTab === 'keyboard' && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <section className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-950">Tab Order &amp; Focus Visibility Trace</h2>
+                <h2 className="text-base font-bold text-[var(--text-primary)]">Tab Order &amp; Focus Visibility Trace</h2>
                 <select
                   aria-label="Select crawled page"
                   value={selectedPageIdx}
                   onChange={(e) => setSelectedPageIdx(Number(e.target.value))}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                  className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
                 >
                   {report.pageResults.map((p, idx) => (
                     <option key={p.url} value={idx}>
@@ -1010,7 +1089,7 @@ export default function ScanReportPage() {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <tr className="border-b border-[var(--border-card)] text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                       <th className="py-2.5 pr-3">#</th>
                       <th className="py-2.5 pr-3">Selector</th>
                       <th className="py-2.5 pr-3">Role / Accessible Name</th>
@@ -1018,19 +1097,19 @@ export default function ScanReportPage() {
                       <th className="py-2.5 pr-3">Obscured (2.4.11)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--border-card)]">
                     {(activePage?.tabStops || []).map((stop) => (
-                      <tr key={stop.index} className="hover:bg-slate-50">
-                        <td className="py-2.5 pr-3 font-bold tabular-nums">{stop.index}</td>
-                        <td className="py-2.5 pr-3 font-mono text-slate-700">{stop.selector}</td>
-                        <td className="py-2.5 pr-3">
-                          <span className="font-semibold text-slate-800">{stop.role}:</span>{' '}
-                          {stop.accessibleName || <span className="italic text-red-600">(unnamed)</span>}
+                      <tr key={stop.index} className="hover:bg-[var(--bg-hover)]">
+                        <td className="py-2.5 pr-3 font-bold tabular-nums text-[var(--text-muted)]">{stop.index}</td>
+                        <td className="py-2.5 pr-3 font-mono text-[var(--text-secondary)]">{stop.selector}</td>
+                        <td className="py-2.5 pr-3 text-[var(--text-primary)]">
+                          <span className="font-semibold">{stop.role}:</span>{' '}
+                          {stop.accessibleName || <span className="italic text-rose-500">(unnamed)</span>}
                         </td>
                         <td className="py-2.5 pr-3">
                           <span
                             className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                              stop.focusVisible ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
+                              stop.focusVisible ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'
                             }`}
                           >
                             {stop.focusVisible ? 'PASS' : 'FAIL (Invisible)'}
@@ -1038,11 +1117,11 @@ export default function ScanReportPage() {
                         </td>
                         <td className="py-2.5 pr-3">
                           {stop.obscuredPercent > 0 ? (
-                            <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
                               {stop.obscuredPercent}% ({stop.obscuredBy})
                             </span>
                           ) : (
-                            <span className="text-emerald-700 font-medium">Clear</span>
+                            <span className="font-semibold text-emerald-600">Clear</span>
                           )}
                         </td>
                       </tr>
@@ -1055,9 +1134,9 @@ export default function ScanReportPage() {
 
           {/* TAB 4: NVDA / Screen Reader */}
           {activeTab === 'nvda' && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <section className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-base font-bold text-slate-950">NVDA &amp; Virtual Screen Reader Speech Log</h2>
+                <h2 className="text-base font-bold text-[var(--text-primary)]">NVDA &amp; Virtual Screen Reader Speech Log</h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="search"
@@ -1065,13 +1144,13 @@ export default function ScanReportPage() {
                     value={speechSearch}
                     onChange={(e) => setSpeechSearch(e.target.value)}
                     placeholder="Filter spoken phrases..."
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs placeholder:text-slate-400"
+                    className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                   />
                   <select
                     aria-label="Select crawled page for speech log"
                     value={selectedPageIdx}
                     onChange={(e) => setSelectedPageIdx(Number(e.target.value))}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
                   >
                     {report.pageResults.map((p, idx) => (
                       <option key={p.url} value={idx}>
@@ -1084,24 +1163,24 @@ export default function ScanReportPage() {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <tr className="border-b border-[var(--border-card)] text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                       <th className="py-2 pr-3">Step</th>
                       <th className="py-2 pr-3">Engine</th>
                       <th className="py-2 pr-3">Action</th>
                       <th className="py-2">Spoken Announcement</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 font-mono">
+                  <tbody className="divide-y divide-[var(--border-card)] font-mono">
                     {filteredSpeech.map((ev) => (
-                      <tr key={ev.step} className="hover:bg-slate-50">
-                        <td className="py-2.5 pr-3 font-bold tabular-nums text-slate-500">#{ev.step}</td>
+                      <tr key={ev.step} className="hover:bg-[var(--bg-hover)]">
+                        <td className="py-2.5 pr-3 font-bold tabular-nums text-[var(--text-muted)]">#{ev.step}</td>
                         <td className="py-2.5 pr-3">
-                          <span className="rounded bg-purple-50 px-2 py-0.5 text-[11px] font-bold text-purple-800">
+                          <span className="rounded bg-purple-100 px-2 py-0.5 text-[11px] font-bold text-purple-900">
                             {ev.engine}
                           </span>
                         </td>
-                        <td className="py-2.5 pr-3 text-slate-600">{ev.action}</td>
-                        <td className="py-2.5 text-slate-900">&ldquo;{ev.spokenPhrase}&rdquo;</td>
+                        <td className="py-2.5 pr-3 text-[var(--text-secondary)]">{ev.action}</td>
+                        <td className="py-2.5 text-[var(--text-primary)]">&ldquo;{ev.spokenPhrase}&rdquo;</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1112,15 +1191,15 @@ export default function ScanReportPage() {
 
           {/* TAB 5: WCAG 2.2 Matrix */}
           {activeTab === 'wcag55' && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <section className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-base font-bold text-slate-950">WCAG 2.2 Level A &amp; AA Compliance Matrix</h2>
+                <h2 className="text-base font-bold text-[var(--text-primary)]">WCAG 2.2 Level A &amp; AA Compliance Matrix</h2>
                 <div className="flex flex-wrap gap-2 text-xs">
                   <select
                     aria-label="Filter matrix status"
                     value={matrixStatusFilter}
                     onChange={(e) => setMatrixStatusFilter(e.target.value)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                    className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[var(--text-primary)]"
                   >
                     <option value="all">All Statuses</option>
                     <option value="failed">Failed</option>
@@ -1131,7 +1210,7 @@ export default function ScanReportPage() {
                     aria-label="Filter matrix level"
                     value={matrixLevelFilter}
                     onChange={(e) => setMatrixLevelFilter(e.target.value)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                    className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[var(--text-primary)]"
                   >
                     <option value="all">Level A &amp; AA</option>
                     <option value="A">Level A</option>
@@ -1142,7 +1221,7 @@ export default function ScanReportPage() {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <tr className="border-b border-[var(--border-card)] text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                       <th className="py-2.5 pr-3">SC</th>
                       <th className="py-2.5 pr-3">Criterion</th>
                       <th className="py-2.5 pr-3">Level</th>
@@ -1150,21 +1229,21 @@ export default function ScanReportPage() {
                       <th className="py-2.5 pr-3">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--border-card)]">
                     {filteredMatrix.map((sc) => {
                       const statusCls =
                         sc.status === 'passed'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                           : sc.status === 'failed'
-                            ? 'bg-red-50 text-red-800 border-red-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200';
+                            ? 'bg-rose-100 text-rose-900 border-rose-300'
+                            : 'bg-amber-100 text-amber-900 border-amber-300';
 
                       return (
-                        <tr key={sc.criterionId} className="hover:bg-slate-50">
-                          <td className="py-2.5 pr-3 font-bold tabular-nums">{sc.criterionId}</td>
-                          <td className="py-2.5 pr-3 font-medium text-slate-900">{sc.name}</td>
-                          <td className="py-2.5 pr-3">{sc.level}</td>
-                          <td className="py-2.5 pr-3 text-slate-600">{sc.enginesUsed.join(', ')}</td>
+                        <tr key={sc.criterionId} className="hover:bg-[var(--bg-hover)]">
+                          <td className="py-2.5 pr-3 font-bold tabular-nums text-[var(--text-primary)]">{sc.criterionId}</td>
+                          <td className="py-2.5 pr-3 font-medium text-[var(--text-primary)]">{sc.name}</td>
+                          <td className="py-2.5 pr-3 text-[var(--text-secondary)]">{sc.level}</td>
+                          <td className="py-2.5 pr-3 text-[var(--text-muted)]">{sc.enginesUsed.join(', ')}</td>
                           <td className="py-2.5 pr-3">
                             <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase ${statusCls}`}>
                               {sc.status.replace('_', ' ')}
@@ -1187,16 +1266,18 @@ export default function ScanReportPage() {
                   item.status === 'pass'
                     ? 'bg-emerald-100 text-emerald-900'
                     : item.status === 'fail'
-                      ? 'bg-red-100 text-red-900'
+                      ? 'bg-rose-100 text-rose-900'
                       : item.status === 'not_applicable'
-                        ? 'bg-slate-200 text-slate-800'
+                        ? 'bg-slate-200 text-slate-900'
                         : 'bg-amber-100 text-amber-900';
 
+                const isNoteSaved = savedNoteId === item.criterionId;
+
                 return (
-                  <div key={item.criterionId} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                  <div key={item.criterionId} className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-2xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-slate-950">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)]">
                           {item.criterionId} {item.name} (Level {item.level})
                         </h3>
                         <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold uppercase ${badgeStyle}`}>
@@ -1209,19 +1290,20 @@ export default function ScanReportPage() {
                           const active = item.status === st;
                           const btnColor = active
                             ? st === 'pass'
-                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                               : st === 'fail'
-                                ? 'bg-red-700 text-white border-red-700'
-                                : 'bg-slate-700 text-white border-slate-700'
-                            : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50';
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                                : 'bg-slate-700 text-white border-slate-700 shadow-xs'
+                            : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-input)] hover:bg-[var(--bg-hover)]';
 
                           return (
                             <button
                               key={st}
                               type="button"
+                              aria-pressed={active}
                               disabled={savingCriterion === item.criterionId}
                               onClick={() => updateChecklist(item.criterionId, st)}
-                              className={`rounded-lg border px-3 py-1 text-xs font-semibold ${btnColor}`}
+                              className={`rounded-lg border px-3 py-1 text-xs font-semibold transition-all ${btnColor}`}
                             >
                               {savingCriterion === item.criterionId ? 'Saving...' : `Mark ${st.replace('_', ' ')}`}
                             </button>
@@ -1230,8 +1312,8 @@ export default function ScanReportPage() {
                       </div>
                     </div>
 
-                    <p className="mt-2 text-xs leading-relaxed text-slate-700">{item.prompt}</p>
-                    <p className="mt-1 text-xs font-medium text-blue-800">{item.autoCollectedEvidence}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">{item.prompt}</p>
+                    <p className="mt-1 text-xs font-semibold text-[var(--brand)]">{item.autoCollectedEvidence}</p>
 
                     <div className="mt-3 flex flex-wrap gap-2">
                       <input
@@ -1242,15 +1324,20 @@ export default function ScanReportPage() {
                           setNotesDraft((prev) => ({ ...prev, [item.criterionId]: e.target.value }))
                         }
                         placeholder="Add manual QA / NVDA verification notes..."
-                        className="min-w-[240px] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs placeholder:text-slate-400"
+                        className="min-w-[240px] flex-1 rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                       />
                       <button
                         type="button"
                         disabled={savingCriterion === item.criterionId}
-                        onClick={() => updateChecklist(item.criterionId, item.status)}
-                        className="rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                        onClick={() => updateChecklist(item.criterionId, item.status, true)}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                          isNoteSaved
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            : 'border-[var(--border-input)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--brand)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand-text)]'
+                        }`}
                       >
-                        Save Note
+                        {isNoteSaved && <CheckIcon className="h-3.5 w-3.5" />}
+                        {isNoteSaved ? 'Saved!' : 'Save Note'}
                       </button>
                     </div>
                   </div>
