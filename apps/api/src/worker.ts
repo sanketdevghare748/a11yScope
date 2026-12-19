@@ -129,4 +129,4 @@ worker.on('failed', (job, err) => {
   console.error(`[worker] Scan job ${job?.id} failed:`, err.message);
 });
 
-console.log('[worker] A11yScope BullMQ scan worker started.');
+console.log('[worker] AccessFlow BullMQ scan worker started.');

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getApiUrl } from '../lib/api-url';
 import { GlobeIcon, LockIcon, ShieldCheckIcon, XIcon } from './Icons';
+import { AlertBanner, FieldError, validateHttpUrl } from './UiPrimitives';
 
 interface LiveAuthModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export default function LiveAuthModal({ isOpen, defaultUrl, onClose, onCaptured 
   const [busy, setBusy] = useState(false);
   const [streamConnected, setStreamConnected] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
@@ -71,6 +73,7 @@ export default function LiveAuthModal({ isOpen, defaultUrl, onClose, onCaptured 
     setSessionId(null);
     setFrameSrc(null);
     setErrorMsg(null);
+    setUrlError(null);
     setStreamConnected(false);
     onClose();
   }
@@ -88,7 +91,13 @@ export default function LiveAuthModal({ isOpen, defaultUrl, onClose, onCaptured 
 
   async function startSession(e: React.FormEvent) {
     e.preventDefault();
-    if (!loginUrl.trim()) return;
+    const validationError = validateHttpUrl(loginUrl, 'Target App Login URL');
+    if (validationError) {
+      setUrlError(validationError);
+      urlInputRef.current?.focus();
+      return;
+    }
+    setUrlError(null);
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -211,30 +220,44 @@ export default function LiveAuthModal({ isOpen, defaultUrl, onClose, onCaptured 
 
         <div className="flex-1 overflow-y-auto p-6">
           {errorMsg && (
-            <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
-              {errorMsg}
-            </div>
+            <AlertBanner
+              variant="error"
+              title="Live Browser Session Error"
+              message={errorMsg}
+              onDismiss={() => setErrorMsg(null)}
+              className="mb-4"
+            />
           )}
 
           {!sessionId ? (
-            <form onSubmit={startSession} className="space-y-5">
+            <form noValidate onSubmit={startSession} className="space-y-5">
               <div>
                 <label htmlFor="live-login-url" className="block text-xs font-medium text-stone-700">
                   Target App Login URL
                 </label>
                 <div className="relative mt-1.5">
-                  <GlobeIcon className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
+                  <GlobeIcon className={`pointer-events-none absolute left-3 top-2.5 h-4 w-4 ${urlError ? 'text-red-500' : 'text-stone-400'}`} />
                   <input
                     ref={urlInputRef}
                     id="live-login-url"
-                    type="url"
-                    required
+                    type="text"
+                    inputMode="url"
+                    aria-invalid={Boolean(urlError)}
+                    aria-describedby={urlError ? 'live-login-url-error' : undefined}
                     value={loginUrl}
-                    onChange={(e) => setLoginUrl(e.target.value)}
+                    onChange={(e) => {
+                      setLoginUrl(e.target.value);
+                      if (urlError) setUrlError(null);
+                    }}
                     placeholder="https://app.yourcompany.com/login"
-                    className="w-full rounded-xl border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm text-stone-900 placeholder:text-stone-400 focus:border-orange-500"
+                    className={`w-full rounded-xl border py-2 pl-9 pr-3 text-sm text-stone-900 placeholder:text-stone-400 ${
+                      urlError
+                        ? 'border-red-400 bg-red-50/40 focus:border-red-500'
+                        : 'border-stone-300 bg-white focus:border-orange-500'
+                    }`}
                   />
                 </div>
+                <FieldError id="live-login-url-error" message={urlError} />
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

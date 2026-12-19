@@ -1,5 +1,5 @@
 /**
- * Resolves the A11yScope API base URL cleanly across localhost, Linux VMs, and Windows Docker Desktop:
+ * Resolves the AccessFlow API base URL cleanly across localhost, Linux VMs, and Windows Docker Desktop:
  * - If NEXT_PUBLIC_API_URL is set to an explicit non-localhost URL, uses it.
  * - Otherwise infers the current browser's hostname on port 4000 so prebuilt Docker images work on any host IP.
  */

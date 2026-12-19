@@ -77,7 +77,7 @@ export async function renderExecutiveHtmlReport(report: ScanReport, artifactsDir
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>A11yScope WCAG 2.2 AA Audit Report - ${escapeHtml(report.targetUrl)}</title>
+<title>AccessFlow WCAG 2.2 AA Audit Report - ${escapeHtml(report.targetUrl)}</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #0f172a; margin: 32px; line-height: 1.45; }
   h1 { font-size: 24px; margin-bottom: 4px; }

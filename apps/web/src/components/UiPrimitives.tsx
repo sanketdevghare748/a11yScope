@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import { AlertTriangleIcon, XIcon } from './Icons';
+import { useEffect, useId, useRef, useState } from 'react';
+import { AlertTriangleIcon, CheckCircleIcon, InfoIcon, ShieldCheckIcon, XIcon } from './Icons';
 
 const SEVERITY_BADGE_MAP: Record<string, string> = {
   critical: 'border-red-200 bg-red-50 text-red-800',
@@ -290,6 +290,293 @@ export function ImageLightbox({
           <img src={src} alt={alt} className="mx-auto max-h-[78vh] w-auto rounded-lg border border-stone-800 object-contain" />
         </div>
       </div>
+    </div>
+  );
+}
+
+export type FeedbackVariant = 'error' | 'warning' | 'success' | 'info';
+
+export interface ToastItem {
+  id: string;
+  variant: FeedbackVariant;
+  title?: string;
+  message: string;
+}
+
+const ALERT_STYLES: Record<
+  FeedbackVariant,
+  { wrapper: string; iconWrap: string; title: string; dismiss: string; defaultTitle: string }
+> = {
+  error: {
+    wrapper: 'border-red-200/90 bg-red-50/95 text-red-950',
+    iconWrap: 'bg-red-100 text-red-600 ring-1 ring-red-200',
+    title: 'text-red-900',
+    dismiss: 'text-red-500 hover:bg-red-100 hover:text-red-800',
+    defaultTitle: 'Action Required',
+  },
+  warning: {
+    wrapper: 'border-amber-300/90 bg-amber-50/95 text-amber-950',
+    iconWrap: 'bg-amber-100 text-orange-600 ring-1 ring-amber-300',
+    title: 'text-amber-950',
+    dismiss: 'text-amber-700 hover:bg-amber-100 hover:text-amber-950',
+    defaultTitle: 'Heads Up',
+  },
+  success: {
+    wrapper: 'border-emerald-200/90 bg-emerald-50/95 text-emerald-950',
+    iconWrap: 'bg-emerald-100 text-emerald-600 ring-1 ring-emerald-200',
+    title: 'text-emerald-900',
+    dismiss: 'text-emerald-600 hover:bg-emerald-100 hover:text-emerald-900',
+    defaultTitle: 'Completed',
+  },
+  info: {
+    wrapper: 'border-orange-200/90 bg-orange-50/95 text-stone-900',
+    iconWrap: 'bg-orange-100 text-orange-600 ring-1 ring-orange-200',
+    title: 'text-stone-900',
+    dismiss: 'text-stone-500 hover:bg-orange-100 hover:text-stone-900',
+    defaultTitle: 'Notice',
+  },
+};
+
+function FeedbackIcon({ variant }: { variant: FeedbackVariant }) {
+  if (variant === 'error' || variant === 'warning') {
+    return <AlertTriangleIcon className="h-4 w-4" />;
+  }
+  if (variant === 'success') {
+    return <CheckCircleIcon className="h-4 w-4" />;
+  }
+  return <ShieldCheckIcon className="h-4 w-4" />;
+}
+
+export function AlertBanner({
+  variant,
+  title,
+  message,
+  onDismiss,
+  compact = false,
+  className = '',
+}: {
+  variant: FeedbackVariant;
+  title?: string;
+  message: string;
+  onDismiss?: () => void;
+  compact?: boolean;
+  className?: string;
+}) {
+  const style = ALERT_STYLES[variant];
+  const isUrgent = variant === 'error' || variant === 'warning';
+
+  return (
+    <div
+      role={isUrgent ? 'alert' : 'status'}
+      aria-live={variant === 'error' ? 'assertive' : 'polite'}
+      className={`flex items-start justify-between gap-3 rounded-xl border ${
+        compact ? 'px-3.5 py-2.5' : 'px-4 py-3'
+      } shadow-[0_1px_2px_rgba(28,25,23,0.04)] ${style.wrapper} ${className}`}
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${style.iconWrap}`}>
+          <FeedbackIcon variant={variant} />
+        </span>
+        <div className="min-w-0 text-xs leading-relaxed sm:text-[13px]">
+          {title && <p className={`font-semibold ${style.title}`}>{title}</p>}
+          <p className={title ? 'mt-0.5 opacity-90' : 'pt-1 font-medium'}>{message}</p>
+        </div>
+      </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss notification"
+          className={`shrink-0 rounded-lg p-1 transition-colors ${style.dismiss}`}
+        >
+          <XIcon className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ToastStack({
+  toasts,
+  onDismiss,
+}: {
+  toasts: ToastItem[];
+  onDismiss: (id: string) => void;
+}) {
+  if (toasts.length === 0) return null;
+
+  return (
+    <div
+      aria-label="Notifications"
+      className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0"
+    >
+      {toasts.map((toast) => {
+        const style = ALERT_STYLES[toast.variant];
+        const isUrgent = toast.variant === 'error' || toast.variant === 'warning';
+        return (
+          <div
+            key={toast.id}
+            role={isUrgent ? 'alert' : 'status'}
+            aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
+            className={`pointer-events-auto flex items-start justify-between gap-3 rounded-xl border px-4 py-3 shadow-lg backdrop-blur-sm transition-all ${style.wrapper}`}
+          >
+            <div className="flex min-w-0 items-start gap-3">
+              <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${style.iconWrap}`}>
+                <FeedbackIcon variant={toast.variant} />
+              </span>
+              <div className="min-w-0 text-xs leading-relaxed">
+                <p className={`font-semibold ${style.title}`}>{toast.title || style.defaultTitle}</p>
+                <p className="mt-0.5 opacity-90">{toast.message}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onDismiss(toast.id)}
+              aria-label="Dismiss notification"
+              className={`shrink-0 rounded-lg p-1 transition-colors ${style.dismiss}`}
+            >
+              <XIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function FieldError({ id, message }: { id: string; message?: string | null }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-red-600">
+      <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0" />
+      <span>{message}</span>
+    </p>
+  );
+}
+
+export function validateHttpUrl(rawValue: string, fieldLabel = 'URL'): string | null {
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return `Enter a valid ${fieldLabel} (for example, https://example.com).`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return `${fieldLabel} must start with http:// or https://.`;
+    }
+    if (!parsed.hostname) {
+      return `Enter a valid ${fieldLabel} hostname.`;
+    }
+    return null;
+  } catch {
+    return `Enter a full ${fieldLabel} starting with http:// or https://.`;
+  }
+}
+
+export function InfoTooltip({
+  label,
+  title,
+  description,
+  points,
+  align = 'left',
+}: {
+  label: string;
+  title: string;
+  description: string;
+  points?: string[];
+  align?: 'left' | 'right' | 'center';
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const alignClass =
+    align === 'right'
+      ? 'right-0'
+      : align === 'center'
+        ? 'left-1/2 -translate-x-1/2'
+        : 'left-0';
+
+  return (
+    <div
+      ref={wrapRef}
+      className="relative inline-flex items-center"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+        onFocus={() => setOpen(true)}
+        onBlur={(e) => {
+          if (!wrapRef.current?.contains(e.relatedTarget as Node)) {
+            setOpen(false);
+          }
+        }}
+        className={`inline-flex h-5 w-5 items-center justify-center rounded-full transition-colors ${
+          open
+            ? 'bg-orange-100 text-orange-700'
+            : 'text-stone-400 hover:bg-amber-50 hover:text-orange-600'
+        }`}
+      >
+        <InfoIcon className="h-3.5 w-3.5" />
+      </button>
+
+      {open && (
+        <div
+          id={panelId}
+          role="dialog"
+          aria-label={title}
+          className={`absolute top-full z-40 mt-2 w-72 rounded-xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xl ring-1 ring-stone-900/5 ${alignClass}`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-orange-500" aria-hidden="true" />
+              <p className="text-xs font-semibold text-stone-900">{title}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close info popover"
+              className="rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            >
+              <XIcon className="h-3 w-3" />
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-stone-600">{description}</p>
+          {points && points.length > 0 && (
+            <ul className="mt-2 space-y-1 border-t border-stone-100 pt-2 text-[11px] text-stone-600">
+              {points.map((pt) => (
+                <li key={pt} className="flex items-start gap-1.5">
+                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                  <span>{pt}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }
