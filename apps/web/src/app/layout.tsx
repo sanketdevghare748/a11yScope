@@ -4,7 +4,7 @@ import { ShieldCheckIcon } from '../components/Icons';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'A11yScope — WCAG 2.2 AA & Screen Reader Compliance Platform',
+  title: 'AccessFlow — WCAG 2.2 AA & Screen Reader Compliance Platform',
   description: 'Stateful accessibility auditing, keyboard focus mapping, and NVDA speech verification for authenticated web applications.',
 };
 
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <ShieldCheckIcon className="h-4.5 w-4.5" />
                 </span>
                 <span className="text-[17px] font-bold tracking-tight text-stone-900">
-                  A11y<span className="text-orange-600">Scope</span>
+                  Access<span className="text-orange-600">Flow</span>
                 </span>
               </Link>
 
@@ -59,7 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <footer className="mt-16 border-t border-stone-200/80 bg-white/60 py-6">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-stone-500 sm:px-6 lg:px-8">
-            <span>A11yScope — Stateful DOM, Keyboard Focus, AXTree &amp; Multimodal Accessibility Auditing</span>
+            <span>AccessFlow — Stateful DOM, Keyboard Focus, AXTree &amp; Multimodal Accessibility Auditing</span>
             <span>W3C WCAG 2.2 Level A &amp; AA · VPAT 2.5</span>
           </div>
         </footer>

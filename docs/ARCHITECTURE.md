@@ -1,4 +1,4 @@
-# A11yScope Architecture Overview
+# AccessFlow Architecture Overview
 
 ## Monorepo Layout
 - `apps/web` — Next.js App Router SaaS dashboard, scan launcher, root-cause clustered report viewer, NVDA speech viewer, and guided checklist workbench.
