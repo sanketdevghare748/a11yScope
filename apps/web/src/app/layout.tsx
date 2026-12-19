@@ -8,6 +8,10 @@ export const metadata: Metadata = {
   description: 'Stateful accessibility auditing, keyboard focus mapping, and NVDA speech verification for authenticated web applications.',
 };
 
+const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0';
+const APP_COMMIT = process.env.NEXT_PUBLIC_APP_COMMIT || '';
+const VERSION_LABEL = APP_COMMIT && APP_COMMIT !== 'local' ? `v${APP_VERSION} (${APP_COMMIT})` : `v${APP_VERSION}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
@@ -68,6 +72,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
+              <span
+                title={`Deployed build: ${VERSION_LABEL}`}
+                className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 font-mono text-[11px] font-medium text-stone-700"
+              >
+                {VERSION_LABEL}
+              </span>
               <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-medium text-stone-600">
                 W3C WCAG 2.2 AA · VPAT 2.5
               </span>
