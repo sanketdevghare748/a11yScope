@@ -504,62 +504,28 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* Page Title & Presets */}
+      {/* Page Title */}
       <section aria-label="Workspace Overview" className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
-                Accessibility Workspace
-              </h1>
-              <InfoTooltip
-                label="About Accessibility Workspace"
-                title="How AccessFlow Audits Work"
-                description="AccessFlow launches an isolated Chromium session to run a multi-engine accessibility audit beyond static DOM checks."
-                points={[
-                  'E1 DOM Rules: axe-core WCAG 2.2 A/AA rule evaluation',
-                  'E2 Stateful Keyboard: real Tab traversal, focus traps & modal Esc tests',
-                  'E3 Screen Reader: Accessibility Tree & NVDA / Virtual SR speech logs',
-                  'E4 Vision AI: optional multimodal layout & contrast verification',
-                ]}
-              />
-            </div>
-            <p className="mt-1 text-sm text-stone-600">
-              Audit authenticated web apps across WCAG 2.2 AA, keyboard focus, interactive states, and screen reader speech.
-            </p>
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
+              Accessibility Workspace
+            </h1>
+            <InfoTooltip
+              label="About Accessibility Workspace"
+              title="How AccessFlow Audits Work"
+              description="AccessFlow launches an isolated Chromium session to run a multi-engine accessibility audit beyond static DOM checks."
+              points={[
+                'E1 DOM Rules: axe-core WCAG 2.2 A/AA rule evaluation',
+                'E2 Stateful Keyboard: real Tab traversal, focus traps & modal Esc tests',
+                'E3 Screen Reader: Accessibility Tree & NVDA / Virtual SR speech logs',
+                'E4 Vision AI: optional multimodal layout & contrast verification',
+              ]}
+            />
           </div>
-
-          <div
-            role="group"
-            aria-label="Crawl Presets"
-            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-stone-200 bg-stone-100/80 p-1"
-          >
-            {(
-              [
-                ['quick', 'Quick 1-Page'],
-                ['safe', 'Multi-Page Safe'],
-                ['full', 'Full App (20)'],
-                ['keyboard', 'Keyboard Only'],
-              ] as const
-            ).map(([presetKey, label]) => {
-              const active = activeQuickPreset === presetKey;
-              return (
-                <button
-                  key={presetKey}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => applyQuickPreset(presetKey)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
-                    active
-                      ? 'bg-orange-600 text-white shadow-xs'
-                      : 'text-stone-600 hover:bg-white hover:text-stone-900'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+          <p className="mt-1 text-sm text-stone-600">
+            Audit authenticated web apps across WCAG 2.2 AA, keyboard focus, interactive states, and screen reader speech.
+          </p>
         </div>
 
         {/* Clean SaaS KPI Strip */}
@@ -682,6 +648,44 @@ export default function DashboardPage() {
           </div>
 
           <form noValidate onSubmit={handleStartScan} className="mt-5 space-y-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-medium text-stone-700">Audit Presets</span>
+                <span className="text-[11px] text-stone-400">Applies crawl depth, guardrails &amp; WCAG scope</span>
+              </div>
+              <div
+                role="group"
+                aria-label="Audit Presets"
+                className="mt-1.5 inline-flex w-full flex-wrap items-center gap-1 rounded-xl border border-stone-200 bg-stone-100/80 p-1"
+              >
+                {(
+                  [
+                    ['quick', 'Quick 1-Page'],
+                    ['safe', 'Multi-Page Safe'],
+                    ['full', 'Full App (20)'],
+                    ['keyboard', 'Keyboard Only'],
+                  ] as const
+                ).map(([presetKey, label]) => {
+                  const active = activeQuickPreset === presetKey;
+                  return (
+                    <button
+                      key={presetKey}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => applyQuickPreset(presetKey)}
+                      className={`flex-1 rounded-lg px-3 py-1.5 text-center text-xs font-medium transition-all ${
+                        active
+                          ? 'bg-orange-600 text-white shadow-xs'
+                          : 'text-stone-600 hover:bg-white hover:text-stone-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
               <label htmlFor="target-url" className="block text-xs font-medium text-stone-700">
                 Target Website or App URL
