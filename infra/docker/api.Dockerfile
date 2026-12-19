@@ -16,6 +16,11 @@ COPY packages/shared packages/shared
 COPY packages/scanner packages/scanner
 COPY apps/api apps/api
 
+ARG APP_VERSION="0.1.0"
+ARG APP_COMMIT="local"
+ENV APP_VERSION=${APP_VERSION}
+ENV APP_COMMIT=${APP_COMMIT}
+
 RUN npm --workspace=@a11yscope/api run db:generate \
  && npm --workspace=@a11yscope/shared run build \
  && npm --workspace=@a11yscope/scanner run build \

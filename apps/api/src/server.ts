@@ -23,6 +23,8 @@ app.get('/health', async () => {
   return {
     ok: true,
     service: 'accessflow-api',
+    version: process.env.APP_VERSION || '0.1.0',
+    commit: process.env.APP_COMMIT || 'local',
     mode: useLocalStandalone ? 'local_standalone' : 'postgres_bullmq',
     maxStoredScans: getMaxStoredScans(),
     defaultAiProvider: defaultProvider,
