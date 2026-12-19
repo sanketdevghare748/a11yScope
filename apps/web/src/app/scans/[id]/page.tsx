@@ -6,23 +6,25 @@ import Link from 'next/link';
 import type { GuidedChecklistItem, ScanProgressLogEntry, ScanReport } from '@a11yscope/shared';
 import { getApiUrl } from '../../../lib/api-url';
 import {
-  CheckCircleIcon,
   CheckIcon,
   CopyIcon,
   DownloadIcon,
   ExternalLinkIcon,
   SearchIcon,
   TrashIcon,
-  XIcon,
 } from '../../../components/Icons';
 import {
+  AlertBanner,
   ConfirmDialog,
   ImageLightbox,
   ScanStatusBadge,
   ScoreRing,
+  ToastStack,
   getEngineDisplayName,
   getScoreColors,
   getSeverityBadgeClass,
+  type FeedbackVariant,
+  type ToastItem,
 } from '../../../components/UiPrimitives';
 
 interface ScanApiRecord {
@@ -78,8 +80,17 @@ export default function ScanReportPage() {
   const [savingCriterion, setSavingCriterion] = useState<string | null>(null);
   const [savedNoteId, setSavedNoteId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [copiedLogs, setCopiedLogs] = useState(false);
+
+  function pushToast(variant: FeedbackVariant, title: string, message: string) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, variant, title, message }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, variant === 'error' ? 7000 : 4500);
+  }
 
   // Batch continuation & modal state
   const [selectedNextUrls, setSelectedNextUrls] = useState<string[]>([]);
@@ -89,19 +100,26 @@ export default function ScanReportPage() {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string; caption?: string } | null>(null);
 
   async function fetchScan() {
-    const res = await fetch(`${getApiUrl()}/api/scans/${params.id}`);
-    if (res.ok) {
-      const data = (await res.json()) as ScanApiRecord;
-      setScan(data);
-      const list = data.guidedChecklist || data.reportJson?.guidedChecklist || [];
-      const initialNotes: Record<string, string> = {};
-      for (const item of list) {
-        if (item.reviewerNotes) initialNotes[item.criterionId] = item.reviewerNotes;
+    try {
+      const res = await fetch(`${getApiUrl()}/api/scans/${params.id}`);
+      if (res.ok) {
+        setLoadError(null);
+        const data = (await res.json()) as ScanApiRecord;
+        setScan(data);
+        const list = data.guidedChecklist || data.reportJson?.guidedChecklist || [];
+        const initialNotes: Record<string, string> = {};
+        for (const item of list) {
+          if (item.reviewerNotes) initialNotes[item.criterionId] = item.reviewerNotes;
+        }
+        setNotesDraft((prev) => ({ ...initialNotes, ...prev }));
+        return data;
       }
-      setNotesDraft((prev) => ({ ...initialNotes, ...prev }));
-      return data;
+      setLoadError(res.status === 404 ? 'This audit report no longer exists or was removed.' : `Failed to load report (HTTP ${res.status}).`);
+      return null;
+    } catch {
+      setLoadError('Unable to reach the AccessFlow API server. Please verify the service is running.');
+      return null;
     }
-    return null;
   }
 
   useEffect(() => {
@@ -136,26 +154,32 @@ export default function ScanReportPage() {
 
   async function handleContinueScan(urls?: string[], batchSize = 5) {
     setContinuingBatch(true);
-    setFeedbackMsg(null);
     try {
       const res = await fetch(`${getApiUrl()}/api/scans/${params.id}/continue`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ urls, batchSize }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(errBody?.error || `HTTP ${res.status}`);
+      }
       const data = (await res.json()) as { batchUrls: string[] };
       if (data.batchUrls.length === 0) {
         setContinuingBatch(false);
-        setFeedbackMsg('All discovered pages have already been scanned.');
+        pushToast('info', 'Crawl Complete', 'All discovered pages have already been scanned.');
         return;
       }
       setSelectedNextUrls([]);
-      setFeedbackMsg(`Scanning ${data.batchUrls.length} additional page(s) and merging into this unified report...`);
+      pushToast(
+        'info',
+        'Batch Queued',
+        `Scanning ${data.batchUrls.length} additional page(s) and merging into this unified report...`,
+      );
       await fetchScan();
     } catch (err) {
       setContinuingBatch(false);
-      setFeedbackMsg(`Failed to continue scan: ${(err as Error).message}`);
+      pushToast('error', 'Continuation Failed', `Failed to continue scan: ${(err as Error).message}`);
     }
   }
 
@@ -166,9 +190,12 @@ export default function ScanReportPage() {
       if (res.ok) {
         router.push('/');
       } else {
-        setFeedbackMsg('Failed to delete report.');
+        pushToast('error', 'Delete Failed', 'Failed to delete audit report.');
         setShowDeleteModal(false);
       }
+    } catch {
+      pushToast('error', 'Network Error', 'Could not connect to delete this audit report.');
+      setShowDeleteModal(false);
     } finally {
       setDeleting(false);
     }
@@ -184,9 +211,17 @@ export default function ScanReportPage() {
       });
       if (res.ok) {
         const result = (await res.json()) as { score: number; reviewStatus: string };
-        setFeedbackMsg(`Updated issue status to "${reviewStatus}" (Score recalculated: ${result.score}/100).`);
+        pushToast(
+          'success',
+          'Issue Updated',
+          `Marked issue as "${reviewStatus}" (Score recalculated: ${result.score}/100).`,
+        );
         await fetchScan();
+      } else {
+        pushToast('error', 'Update Failed', `Could not update issue status (HTTP ${res.status}).`);
       }
+    } catch {
+      pushToast('error', 'Network Error', 'Could not reach the API server to update issue status.');
     } finally {
       setUpdatingClusterId(null);
     }
@@ -198,7 +233,6 @@ export default function ScanReportPage() {
     isNoteSave = false,
   ) {
     setSavingCriterion(criterionId);
-    setFeedbackMsg(null);
     try {
       const res = await fetch(`${getApiUrl()}/api/scans/${params.id}/checklist/${criterionId}`, {
         method: 'PATCH',
@@ -214,9 +248,13 @@ export default function ScanReportPage() {
         setSavedNoteId(criterionId);
         setTimeout(() => setSavedNoteId((curr) => (curr === criterionId ? null : curr)), 2000);
       }
-      setFeedbackMsg(`Saved manual review for WCAG ${criterionId}: ${status.replace('_', ' ').toUpperCase()}`);
+      pushToast(
+        'success',
+        'Review Saved',
+        `Saved manual review for WCAG ${criterionId}: ${status.replace('_', ' ').toUpperCase()}.`,
+      );
     } catch (err) {
-      setFeedbackMsg(`Error saving manual review for ${criterionId}: ${(err as Error).message}`);
+      pushToast('error', 'Save Failed', `Error saving manual review for ${criterionId}: ${(err as Error).message}`);
     } finally {
       setSavingCriterion(null);
     }
@@ -268,6 +306,21 @@ export default function ScanReportPage() {
   });
 
   if (!scan) {
+    if (loadError) {
+      return (
+        <div className="space-y-4">
+          <AlertBanner variant="error" title="Unable to Load Audit Report" message={loadError} />
+          <div>
+            <Link
+              href="/"
+              className="inline-flex items-center rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-800 hover:border-orange-300 hover:bg-amber-50 hover:text-orange-800"
+            >
+              Return to Workspace
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-xl border border-stone-200 bg-white">
         <div className="h-7 w-7 animate-spin rounded-full border-2 border-stone-200 border-t-orange-600" />
@@ -418,34 +471,18 @@ export default function ScanReportPage() {
         </div>
       </div>
 
-      {feedbackMsg && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-950"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircleIcon className="h-4 w-4 shrink-0 text-orange-600" />
-            {feedbackMsg}
-          </span>
-          <button
-            type="button"
-            onClick={() => setFeedbackMsg(null)}
-            aria-label="Dismiss notification"
-            className="rounded-lg p-1 text-stone-500 hover:bg-amber-100 hover:text-stone-900"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
       {!report ? (
         <div className="space-y-5">
+          {scan.errorMessage && (
+            <AlertBanner
+              variant="error"
+              title="Audit Execution Failed"
+              message={scan.errorMessage}
+            />
+          )}
           <div className="rounded-xl border border-stone-200 bg-white p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-stone-900">
-                {scan.errorMessage ? `Audit Failed: ${scan.errorMessage}` : 'Audit Execution Pipeline'}
-              </h2>
+              <h2 className="text-sm font-semibold text-stone-900">Audit Execution Pipeline</h2>
               {!scan.errorMessage && (
                 <span className="text-xs font-medium text-orange-700">Auto-refreshing every 1.5s</span>
               )}
@@ -484,9 +521,12 @@ export default function ScanReportPage() {
         <>
           {(scan.status === 'running' || scan.status === 'queued') && (
             <div className="space-y-3">
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
-                Scanning additional pages &amp; merging findings into this unified report...
-              </div>
+              <AlertBanner
+                variant="info"
+                compact
+                title="Continuation In Progress"
+                message="Scanning additional pages and merging findings into this unified report..."
+              />
               {renderLogConsole(logs.slice(-12), 'Live Continuation Stream')}
             </div>
           )}
@@ -1357,6 +1397,11 @@ export default function ScanReportPage() {
         alt={lightbox?.alt || 'Visual evidence'}
         caption={lightbox?.caption}
         onClose={() => setLightbox(null)}
+      />
+
+      <ToastStack
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
     </div>
   );

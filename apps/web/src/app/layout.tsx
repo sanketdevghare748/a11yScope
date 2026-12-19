@@ -57,10 +57,32 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
         </main>
 
-        <footer className="mt-16 border-t border-stone-200/80 bg-white/60 py-6">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-stone-500 sm:px-6 lg:px-8">
-            <span>AccessFlow — Stateful DOM, Keyboard Focus, AXTree &amp; Multimodal Accessibility Auditing</span>
-            <span>W3C WCAG 2.2 Level A &amp; AA · VPAT 2.5</span>
+        <footer className="mt-16 border-t border-stone-200/80 bg-white/75 py-6">
+          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-4 text-xs text-stone-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-stone-800">
+                Access<span className="text-orange-600">Flow</span>
+              </span>
+              <span className="text-stone-300" aria-hidden="true">·</span>
+              <span>Stateful DOM, Keyboard Focus, AXTree &amp; Multimodal Accessibility Auditing</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-medium text-stone-600">
+                W3C WCAG 2.2 AA · VPAT 2.5
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50/90 px-3 py-0.5 text-[11px] font-medium text-amber-950">
+                Developed by{' '}
+                <a
+                  href="https://github.com/sanketdevghare748/a11yScope"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-orange-700 hover:underline"
+                >
+                  Sanket Devghare
+                </a>
+              </span>
+            </div>
           </div>
         </footer>
       </body>

@@ -7,8 +7,6 @@ import { WCAG_22_AA_CATALOG, type WcagPrinciple } from '@a11yscope/shared';
 import LiveAuthModal from '../components/LiveAuthModal';
 import { getApiUrl } from '../lib/api-url';
 import {
-  AlertTriangleIcon,
-  CheckCircleIcon,
   ChevronDownIcon,
   GlobeIcon,
   KeyIcon,
@@ -16,9 +14,20 @@ import {
   SearchIcon,
   ShieldCheckIcon,
   TrashIcon,
-  XIcon,
 } from '../components/Icons';
-import { ConfirmDialog, ScanStatusBadge, SwitchToggle, getScoreColors } from '../components/UiPrimitives';
+import {
+  AlertBanner,
+  ConfirmDialog,
+  FieldError,
+  InfoTooltip,
+  ScanStatusBadge,
+  SwitchToggle,
+  ToastStack,
+  getScoreColors,
+  validateHttpUrl,
+  type FeedbackVariant,
+  type ToastItem,
+} from '../components/UiPrimitives';
 
 const ALL_CRITERIA_IDS = WCAG_22_AA_CATALOG.map((c) => c.id);
 const LEVEL_A_IDS = WCAG_22_AA_CATALOG.filter((c) => c.level === 'A').map((c) => c.id);
@@ -137,9 +146,29 @@ export default function DashboardPage() {
   const [historySearch, setHistorySearch] = useState('');
   const [historyStatusFilter, setHistoryStatusFilter] = useState<'all' | 'completed' | 'running' | 'failed'>('all');
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [apiOffline, setApiOffline] = useState(false);
+  const [targetUrlError, setTargetUrlError] = useState<string | null>(null);
+  const [criteriaError, setCriteriaError] = useState<string | null>(null);
+  const [formAuthErrors, setFormAuthErrors] = useState<{
+    loginUrl?: string;
+    username?: string;
+    password?: string;
+  }>({});
+  const [jsonAuthErrors, setJsonAuthErrors] = useState<{
+    storageState?: string;
+    profileName?: string;
+  }>({});
   const [deleteTarget, setDeleteTarget] = useState<ScanSummary | null>(null);
   const [deletingScan, setDeletingScan] = useState(false);
+
+  function pushToast(variant: FeedbackVariant, title: string, message: string) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, variant, title, message }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, variant === 'error' ? 7000 : 4500);
+  }
 
   const criteriaByPrinciple = useMemo(() => {
     const grouped: Record<WcagPrinciple, typeof WCAG_22_AA_CATALOG> = {
@@ -172,7 +201,12 @@ export default function DashboardPage() {
         fetch(`${api}/api/auth-profiles`),
         fetch(`${api}/health`),
       ]);
-      if (scansRes.ok) setScans(await scansRes.json());
+      if (!scansRes.ok) {
+        setApiOffline(true);
+        return;
+      }
+      setApiOffline(false);
+      setScans(await scansRes.json());
       if (authRes.ok) setAuthProfiles(await authRes.json());
       if (healthRes.ok) {
         const health = (await healthRes.json()) as { maxStoredScans?: number };
@@ -181,7 +215,7 @@ export default function DashboardPage() {
         }
       }
     } catch {
-      // API may not be reachable yet
+      setApiOffline(true);
     }
   }
 
@@ -220,12 +254,14 @@ export default function DashboardPage() {
   }, [scans, historySearch, historyStatusFilter]);
 
   function toggleCriterion(id: string) {
+    setCriteriaError(null);
     setSelectedCriteria((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   }
 
   function applyCriteriaPreset(preset: CriteriaPreset) {
+    if (preset !== 'none') setCriteriaError(null);
     if (preset === 'all') setSelectedCriteria(ALL_CRITERIA_IDS);
     else if (preset === 'level_a') setSelectedCriteria(LEVEL_A_IDS);
     else if (preset === 'level_aa') setSelectedCriteria(LEVEL_AA_IDS);
@@ -257,40 +293,67 @@ export default function DashboardPage() {
   }
 
   async function handleSaveAuthProfile() {
-    if (!newProfileName.trim() || !inlineStorageStateJson.trim()) {
-      setNotice({ kind: 'error', text: 'Provide both a Profile Name and storageState JSON to save.' });
+    const errors: { storageState?: string; profileName?: string } = {};
+    if (!inlineStorageStateJson.trim()) {
+      errors.storageState = 'Paste Playwright storageState JSON to encrypt and save.';
+    } else {
+      try {
+        JSON.parse(inlineStorageStateJson.trim());
+      } catch {
+        errors.storageState = 'Invalid JSON format. Paste a valid storageState JSON object.';
+      }
+    }
+    if (!newProfileName.trim()) {
+      errors.profileName = 'Enter a profile name.';
+    }
+    if (errors.storageState || errors.profileName) {
+      setJsonAuthErrors(errors);
       return;
     }
-    const res = await fetch(`${getApiUrl()}/api/auth-profiles`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetUrl: targetUrl.trim() || 'https://app.example.com',
-        name: newProfileName.trim(),
-        roleLabel: newProfileRole.trim() || 'Authenticated User',
-        authMode: 'storage_state',
-        storageStateJson: inlineStorageStateJson.trim(),
-      }),
-    });
-    if (res.ok) {
-      const created = (await res.json()) as AuthProfileSummary;
-      setSelectedAuthProfileId(created.id);
-      setInlineStorageStateJson('');
-      setNewProfileName('');
-      setNewProfileRole('');
-      setShowNewProfileForm(false);
-      setNotice({ kind: 'info', text: `Encrypted and saved session "${created.name}".` });
-      await loadDashboardData();
-    } else {
-      setNotice({ kind: 'error', text: 'Failed to save storageState session.' });
+    setJsonAuthErrors({});
+
+    try {
+      const res = await fetch(`${getApiUrl()}/api/auth-profiles`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetUrl: targetUrl.trim() || 'https://app.example.com',
+          name: newProfileName.trim(),
+          roleLabel: newProfileRole.trim() || 'Authenticated User',
+          authMode: 'storage_state',
+          storageStateJson: inlineStorageStateJson.trim(),
+        }),
+      });
+      if (res.ok) {
+        const created = (await res.json()) as AuthProfileSummary;
+        setSelectedAuthProfileId(created.id);
+        setInlineStorageStateJson('');
+        setNewProfileName('');
+        setNewProfileRole('');
+        setShowNewProfileForm(false);
+        pushToast('success', 'Session Encrypted', `Saved "${created.name}" to the Authentication Vault.`);
+        await loadDashboardData();
+      } else {
+        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+        pushToast('error', 'Save Failed', errBody?.error || 'Failed to save storageState session.');
+      }
+    } catch {
+      pushToast('error', 'Network Error', 'Could not reach the API server to save session.');
     }
   }
 
   async function handleSaveFormAuthProfile() {
-    if (!formLoginUrl.trim() || !formUsername.trim() || !formPassword.trim()) {
-      setNotice({ kind: 'error', text: 'Provide Login URL, Username, and Password to save a Form Login profile.' });
+    const errors: { loginUrl?: string; username?: string; password?: string } = {};
+    const urlErr = validateHttpUrl(formLoginUrl, 'Login URL');
+    if (urlErr) errors.loginUrl = urlErr;
+    if (!formUsername.trim()) errors.username = 'Enter an email or username.';
+    if (!formPassword.trim()) errors.password = 'Enter a password.';
+    if (errors.loginUrl || errors.username || errors.password) {
+      setFormAuthErrors(errors);
       return;
     }
+    setFormAuthErrors({});
+
     try {
       const parsedName = formProfileName.trim() || new URL(formLoginUrl.trim()).hostname;
       const res = await fetch(`${getApiUrl()}/api/auth-profiles`, {
@@ -313,24 +376,31 @@ export default function DashboardPage() {
         const created = (await res.json()) as AuthProfileSummary;
         setSelectedAuthProfileId(created.id);
         setFormPassword('');
-        setNotice({ kind: 'info', text: `Encrypted and saved auto-login profile "${created.name}".` });
+        pushToast('success', 'Auto-Login Saved', `Encrypted and stored profile "${created.name}".`);
         await loadDashboardData();
       } else {
-        setNotice({ kind: 'error', text: 'Could not save form login profile.' });
+        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+        pushToast('error', 'Save Failed', errBody?.error || 'Could not save form login profile.');
       }
     } catch {
-      setNotice({ kind: 'error', text: 'Enter a valid Login URL (including https://).' });
+      pushToast('error', 'Network Error', 'Could not reach the API server to save login profile.');
     }
   }
 
   async function handleDeleteAuthProfile(profileId: string) {
-    const res = await fetch(`${getApiUrl()}/api/auth-profiles/${profileId}`, { method: 'DELETE' });
-    if (res.ok) {
-      setAuthProfiles((prev) => prev.filter((p) => p.id !== profileId));
-      if (selectedAuthProfileId === profileId) {
-        setSelectedAuthProfileId('');
+    try {
+      const res = await fetch(`${getApiUrl()}/api/auth-profiles/${profileId}`, { method: 'DELETE' });
+      if (res.ok) {
+        setAuthProfiles((prev) => prev.filter((p) => p.id !== profileId));
+        if (selectedAuthProfileId === profileId) {
+          setSelectedAuthProfileId('');
+        }
+        pushToast('info', 'Session Removed', 'Deleted saved authentication profile.');
+      } else {
+        pushToast('error', 'Delete Failed', 'Could not remove saved authentication session.');
       }
-      setNotice({ kind: 'info', text: 'Removed saved auth session.' });
+    } catch {
+      pushToast('error', 'Network Error', 'Could not reach the API server.');
     }
   }
 
@@ -341,10 +411,12 @@ export default function DashboardPage() {
       const res = await fetch(`${getApiUrl()}/api/scans/${deleteTarget.id}`, { method: 'DELETE' });
       if (res.ok) {
         setScans((prev) => prev.filter((s) => s.id !== deleteTarget.id));
-        setNotice({ kind: 'info', text: `Deleted audit for ${deleteTarget.targetUrl}.` });
+        pushToast('success', 'Audit Deleted', `Removed audit report for ${deleteTarget.targetUrl}.`);
       } else {
-        setNotice({ kind: 'error', text: 'Failed to delete scan report.' });
+        pushToast('error', 'Delete Failed', 'Failed to delete audit report.');
       }
+    } catch {
+      pushToast('error', 'Network Error', 'Could not connect to delete audit report.');
     } finally {
       setDeletingScan(false);
       setDeleteTarget(null);
@@ -353,16 +425,34 @@ export default function DashboardPage() {
 
   async function handleStartScan(e: React.FormEvent) {
     e.preventDefault();
-    if (!targetUrl.trim()) {
-      setNotice({ kind: 'error', text: 'Please enter a target website URL.' });
+    const urlError = validateHttpUrl(targetUrl, 'Target Website URL');
+    const missingCriteria = selectedCriteria.length === 0;
+    let invalidInlineJson: string | null = null;
+    if (!selectedAuthProfileId && inlineStorageStateJson.trim()) {
+      try {
+        JSON.parse(inlineStorageStateJson.trim());
+      } catch {
+        invalidInlineJson = 'Invalid JSON format. Fix the pasted storageState JSON or clear it.';
+      }
+    }
+
+    setTargetUrlError(urlError);
+    setCriteriaError(missingCriteria ? 'Select at least one WCAG 2.2 criterion (or choose All 55).' : null);
+    if (invalidInlineJson) {
+      setJsonAuthErrors((prev) => ({ ...prev, storageState: invalidInlineJson ?? undefined }));
+    }
+
+    if (urlError || missingCriteria || invalidInlineJson) {
+      if (missingCriteria) setShowCriteriaPicker(true);
+      pushToast(
+        'warning',
+        'Check Configuration',
+        urlError || invalidInlineJson || 'Select at least one WCAG 2.2 criterion before running the audit.',
+      );
       return;
     }
-    if (selectedCriteria.length === 0) {
-      setNotice({ kind: 'error', text: 'Select at least one WCAG 2.2 criterion (or choose All 55).' });
-      return;
-    }
+
     setSubmitting(true);
-    setNotice(null);
     const parsedMaxPages = maxPages.trim()
       ? Math.max(1, Math.min(50, Number.parseInt(maxPages, 10) || 3))
       : 3;
@@ -394,12 +484,12 @@ export default function DashboardPage() {
       });
       if (!res.ok) {
         const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(errBody?.error || 'Failed to queue scan');
+        throw new Error(errBody?.error || 'Failed to queue audit');
       }
       const data = (await res.json()) as { scanId: string };
       router.push(`/scans/${data.scanId}`);
     } catch (err) {
-      setNotice({ kind: 'error', text: (err as Error).message });
+      pushToast('error', 'Audit Launch Failed', (err as Error).message);
     } finally {
       setSubmitting(false);
     }
@@ -418,9 +508,22 @@ export default function DashboardPage() {
       <section aria-label="Workspace Overview" className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
-              Accessibility Workspace
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
+                Accessibility Workspace
+              </h1>
+              <InfoTooltip
+                label="About Accessibility Workspace"
+                title="How AccessFlow Audits Work"
+                description="AccessFlow launches an isolated Chromium session to run a multi-engine accessibility audit beyond static DOM checks."
+                points={[
+                  'E1 DOM Rules: axe-core WCAG 2.2 A/AA rule evaluation',
+                  'E2 Stateful Keyboard: real Tab traversal, focus traps & modal Esc tests',
+                  'E3 Screen Reader: Accessibility Tree & NVDA / Virtual SR speech logs',
+                  'E4 Vision AI: optional multimodal layout & contrast verification',
+                ]}
+              />
+            </div>
             <p className="mt-1 text-sm text-stone-600">
               Audit authenticated web apps across WCAG 2.2 AA, keyboard focus, interactive states, and screen reader speech.
             </p>
@@ -463,7 +566,14 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
             <div className="flex items-center justify-between text-xs font-medium text-stone-500">
-              <span>Storage Quota</span>
+              <span className="inline-flex items-center gap-1.5">
+                Storage Quota
+                <InfoTooltip
+                  label="About Storage Quota"
+                  title="Server Report Retention Cap"
+                  description="Reports and annotated screenshots are capped at a fixed audit count so server memory stays predictable. Delete older audits anytime to free space."
+                />
+              </span>
               <span className="rounded-md bg-amber-50 px-2 py-0.5 font-semibold tabular-nums text-amber-800 ring-1 ring-amber-200/80">
                 {kpis.quotaPct}%
               </span>
@@ -478,7 +588,14 @@ export default function DashboardPage() {
           </div>
 
           <div className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
-            <div className="text-xs font-medium text-stone-500">Average Readiness</div>
+            <div className="flex items-center gap-1.5 text-xs font-medium text-stone-500">
+              <span>Average Readiness</span>
+              <InfoTooltip
+                label="About Average Readiness Score"
+                title="WCAG 2.2 AA Readiness Score"
+                description="Scores range from 0–100 based on severity-weighted deduplicated issue clusters, confirmed violations, and manual checklist reviews across completed scans."
+              />
+            </div>
             <div className="mt-2.5 flex items-baseline gap-2.5">
               <span className={`text-2xl font-bold tabular-nums ${getScoreColors(kpis.avgScore).text}`}>
                 {kpis.avgScore !== null ? `${kpis.avgScore}/100` : '—'}
@@ -519,33 +636,12 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {notice && (
-        <div
-          role={notice.kind === 'error' ? 'alert' : 'status'}
-          aria-live="polite"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
-            notice.kind === 'error'
-              ? 'border-red-200 bg-red-50 text-red-900'
-              : 'border-amber-200 bg-amber-50 text-amber-950'
-          }`}
-        >
-          <span className="flex items-center gap-2">
-            {notice.kind === 'error' ? (
-              <AlertTriangleIcon className="h-4 w-4 shrink-0 text-red-600" />
-            ) : (
-              <CheckCircleIcon className="h-4 w-4 shrink-0 text-orange-600" />
-            )}
-            {notice.text}
-          </span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="Dismiss message"
-            className="rounded-lg p-1 text-stone-500 hover:bg-black/5 hover:text-stone-900"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
+      {apiOffline && (
+        <AlertBanner
+          variant="warning"
+          title="Backend API Connection Lost"
+          message="Unable to reach the AccessFlow API service. Dashboard data will refresh automatically once connection is restored."
+        />
       )}
 
       {/* Main Split Workspace */}
@@ -557,9 +653,22 @@ export default function DashboardPage() {
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
             <div>
-              <h2 id="launcher-heading" className="text-base font-semibold text-stone-900">
-                Configure Audit
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2 id="launcher-heading" className="text-base font-semibold text-stone-900">
+                  Configure Audit
+                </h2>
+                <InfoTooltip
+                  label="About Configure Audit"
+                  title="Configure Audit Parameters"
+                  description="Control how deeply AccessFlow crawls and interacts with your application."
+                  points={[
+                    'Max Pages & States: controls route breadth and modal/dropdown exploration',
+                    'Safe-Mode Guardrails: blocks DELETE/PATCH requests and logout/checkout buttons',
+                    'Screen Reader Mode: Virtual SR works cross-platform; NVDA uses Windows bridge',
+                    'WCAG Scope: filter audits to Level A, Level AA, or all 55 criteria',
+                  ]}
+                />
+              </div>
               <p className="mt-0.5 text-xs text-stone-500">
                 Target application URL, crawl depth, screen reader engine, and WCAG criteria
               </p>
@@ -572,23 +681,37 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <form onSubmit={handleStartScan} className="mt-5 space-y-5">
+          <form noValidate onSubmit={handleStartScan} className="mt-5 space-y-5">
             <div>
               <label htmlFor="target-url" className="block text-xs font-medium text-stone-700">
                 Target Website or App URL
               </label>
               <div className="relative mt-1.5">
-                <GlobeIcon className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-stone-400" />
+                <GlobeIcon
+                  className={`pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 ${
+                    targetUrlError ? 'text-red-500' : 'text-stone-400'
+                  }`}
+                />
                 <input
                   id="target-url"
-                  type="url"
-                  required
+                  type="text"
+                  inputMode="url"
+                  aria-invalid={Boolean(targetUrlError)}
+                  aria-describedby={targetUrlError ? 'target-url-error' : undefined}
                   value={targetUrl}
-                  onChange={(e) => setTargetUrl(e.target.value)}
+                  onChange={(e) => {
+                    setTargetUrl(e.target.value);
+                    if (targetUrlError) setTargetUrlError(null);
+                  }}
                   placeholder="https://app.yourcompany.com/dashboard"
-                  className="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-orange-500"
+                  className={`w-full rounded-xl border py-2.5 pl-10 pr-3.5 text-sm text-stone-900 placeholder:text-stone-400 ${
+                    targetUrlError
+                      ? 'border-red-400 bg-red-50/40 focus:border-red-500'
+                      : 'border-stone-300 bg-white focus:border-orange-500'
+                  }`}
                 />
               </div>
+              <FieldError id="target-url-error" message={targetUrlError} />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -731,7 +854,12 @@ export default function DashboardPage() {
             </div>
 
             {/* WCAG Criteria Expandable Panel */}
-            <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+            <div>
+              <div
+                className={`overflow-hidden rounded-xl border bg-white ${
+                  criteriaError ? 'border-red-300 ring-1 ring-red-200' : 'border-stone-200'
+                }`}
+              >
               <button
                 type="button"
                 aria-expanded={showCriteriaPicker}
@@ -814,19 +942,17 @@ export default function DashboardPage() {
                   </div>
                 </div>
               )}
+              </div>
+              <FieldError id="criteria-scope-error" message={criteriaError} />
             </div>
 
             {quotaFull && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
-              >
-                <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
-                <span>
-                  <strong>Storage cap reached ({scans.length}/{maxStoredScans} audits).</strong>{' '}
-                  Delete an unnecessary scan below before launching a new audit.
-                </span>
-              </div>
+              <AlertBanner
+                variant="warning"
+                compact
+                title={`Storage cap reached (${scans.length}/${maxStoredScans} audits)`}
+                message="Delete an unnecessary scan below before launching a new audit."
+              />
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -856,9 +982,22 @@ export default function DashboardPage() {
                 <KeyIcon className="h-4 w-4" />
               </span>
               <div>
-                <h2 id="vault-heading" className="text-base font-semibold text-stone-900">
-                  Authentication Vault
-                </h2>
+                <div className="flex items-center gap-1.5">
+                  <h2 id="vault-heading" className="text-base font-semibold text-stone-900">
+                    Authentication Vault
+                  </h2>
+                  <InfoTooltip
+                    label="About Authentication Vault"
+                    title="Authenticated App Auditing"
+                    align="right"
+                    description="Audit pages behind SSO, MFA, or staging login screens without exposing credentials."
+                    points={[
+                      'Live Login: sign in manually inside a streamed browser for Okta, Google, or OTP',
+                      'Form Auto-Login: encrypts credentials with AES-256-GCM for staging portals',
+                      'JSON Session: paste Playwright storageState JSON for quick reuse',
+                    ]}
+                  />
+                </div>
                 <p className="text-xs text-stone-500">SSO, MFA, or staging auto-login sessions</p>
               </div>
             </div>
@@ -990,28 +1129,65 @@ export default function DashboardPage() {
 
               {authSubTab === 'form' && (
                 <div className="space-y-2.5">
-                  <input
-                    type="url"
-                    value={formLoginUrl}
-                    onChange={(e) => setFormLoginUrl(e.target.value)}
-                    placeholder="Login URL (https://staging.app.com/login)"
-                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div>
                     <input
                       type="text"
-                      value={formUsername}
-                      onChange={(e) => setFormUsername(e.target.value)}
-                      placeholder="Email / username"
-                      className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
+                      inputMode="url"
+                      aria-invalid={Boolean(formAuthErrors.loginUrl)}
+                      aria-describedby={formAuthErrors.loginUrl ? 'form-login-url-error' : undefined}
+                      value={formLoginUrl}
+                      onChange={(e) => {
+                        setFormLoginUrl(e.target.value);
+                        if (formAuthErrors.loginUrl) {
+                          setFormAuthErrors((prev) => ({ ...prev, loginUrl: undefined }));
+                        }
+                      }}
+                      placeholder="Login URL (https://staging.app.com/login)"
+                      className={`w-full rounded-lg border px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400 ${
+                        formAuthErrors.loginUrl ? 'border-red-400 bg-red-50/40' : 'border-stone-300 bg-white'
+                      }`}
                     />
-                    <input
-                      type="password"
-                      value={formPassword}
-                      onChange={(e) => setFormPassword(e.target.value)}
-                      placeholder="Password (encrypted)"
-                      className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
-                    />
+                    <FieldError id="form-login-url-error" message={formAuthErrors.loginUrl} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <input
+                        type="text"
+                        aria-invalid={Boolean(formAuthErrors.username)}
+                        aria-describedby={formAuthErrors.username ? 'form-username-error' : undefined}
+                        value={formUsername}
+                        onChange={(e) => {
+                          setFormUsername(e.target.value);
+                          if (formAuthErrors.username) {
+                            setFormAuthErrors((prev) => ({ ...prev, username: undefined }));
+                          }
+                        }}
+                        placeholder="Email / username"
+                        className={`w-full rounded-lg border px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400 ${
+                          formAuthErrors.username ? 'border-red-400 bg-red-50/40' : 'border-stone-300 bg-white'
+                        }`}
+                      />
+                      <FieldError id="form-username-error" message={formAuthErrors.username} />
+                    </div>
+                    <div>
+                      <input
+                        type="password"
+                        aria-invalid={Boolean(formAuthErrors.password)}
+                        aria-describedby={formAuthErrors.password ? 'form-password-error' : undefined}
+                        value={formPassword}
+                        onChange={(e) => {
+                          setFormPassword(e.target.value);
+                          if (formAuthErrors.password) {
+                            setFormAuthErrors((prev) => ({ ...prev, password: undefined }));
+                          }
+                        }}
+                        placeholder="Password (encrypted)"
+                        className={`w-full rounded-lg border px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400 ${
+                          formAuthErrors.password ? 'border-red-400 bg-red-50/40' : 'border-stone-300 bg-white'
+                        }`}
+                      />
+                      <FieldError id="form-password-error" message={formAuthErrors.password} />
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -1050,14 +1226,26 @@ export default function DashboardPage() {
 
               {authSubTab === 'json' && (
                 <div className="space-y-2">
-                  <textarea
-                    id="storage-state"
-                    rows={3}
-                    value={inlineStorageStateJson}
-                    onChange={(e) => setInlineStorageStateJson(e.target.value)}
-                    placeholder='Paste Playwright storageState JSON...'
-                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-[11px] text-stone-900 placeholder:text-stone-400"
-                  />
+                  <div>
+                    <textarea
+                      id="storage-state"
+                      rows={3}
+                      aria-invalid={Boolean(jsonAuthErrors.storageState)}
+                      aria-describedby={jsonAuthErrors.storageState ? 'storage-state-error' : undefined}
+                      value={inlineStorageStateJson}
+                      onChange={(e) => {
+                        setInlineStorageStateJson(e.target.value);
+                        if (jsonAuthErrors.storageState) {
+                          setJsonAuthErrors((prev) => ({ ...prev, storageState: undefined }));
+                        }
+                      }}
+                      placeholder='Paste Playwright storageState JSON...'
+                      className={`w-full rounded-lg border px-3 py-2 font-mono text-[11px] text-stone-900 placeholder:text-stone-400 ${
+                        jsonAuthErrors.storageState ? 'border-red-400 bg-red-50/40' : 'border-stone-300 bg-white'
+                      }`}
+                    />
+                    <FieldError id="storage-state-error" message={jsonAuthErrors.storageState} />
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowNewProfileForm((v) => !v)}
@@ -1068,19 +1256,31 @@ export default function DashboardPage() {
                   {showNewProfileForm && (
                     <div className="space-y-2 pt-1">
                       <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          value={newProfileName}
-                          onChange={(e) => setNewProfileName(e.target.value)}
-                          placeholder="Profile name"
-                          className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
-                        />
+                        <div>
+                          <input
+                            type="text"
+                            aria-invalid={Boolean(jsonAuthErrors.profileName)}
+                            aria-describedby={jsonAuthErrors.profileName ? 'json-profile-name-error' : undefined}
+                            value={newProfileName}
+                            onChange={(e) => {
+                              setNewProfileName(e.target.value);
+                              if (jsonAuthErrors.profileName) {
+                                setJsonAuthErrors((prev) => ({ ...prev, profileName: undefined }));
+                              }
+                            }}
+                            placeholder="Profile name"
+                            className={`w-full rounded-lg border px-2.5 py-1.5 text-xs text-stone-900 ${
+                              jsonAuthErrors.profileName ? 'border-red-400 bg-red-50/40' : 'border-stone-300 bg-white'
+                            }`}
+                          />
+                          <FieldError id="json-profile-name-error" message={jsonAuthErrors.profileName} />
+                        </div>
                         <input
                           type="text"
                           value={newProfileRole}
                           onChange={(e) => setNewProfileRole(e.target.value)}
                           placeholder="Role label"
-                          className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                          className="h-fit rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
                         />
                       </div>
                       <button
@@ -1106,6 +1306,11 @@ export default function DashboardPage() {
             <h2 id="history-heading" className="text-base font-semibold text-stone-900">
               Recent Audits
             </h2>
+            <InfoTooltip
+              label="About Recent Audits"
+              title="Workspace Audit History"
+              description="Open any audit to inspect annotated element screenshots, keyboard focus order maps, NVDA/Virtual SR speech logs, and export PDF or VPAT 2.5 reports."
+            />
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
                 quotaFull
@@ -1253,10 +1458,11 @@ export default function DashboardPage() {
         onClose={() => setShowLiveAuthModal(false)}
         onCaptured={(profile) => {
           setSelectedAuthProfileId(profile.id);
-          setNotice({
-            kind: 'info',
-            text: `Captured & encrypted live session "${profile.name}". Ready to run authenticated audit.`,
-          });
+          pushToast(
+            'success',
+            'Live Session Captured',
+            `Encrypted live session "${profile.name}". Ready to run authenticated audit.`,
+          );
           void loadDashboardData();
         }}
       />
@@ -1274,6 +1480,11 @@ export default function DashboardPage() {
         onConfirm={() => {
           void confirmDeleteScan();
         }}
+      />
+
+      <ToastStack
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
     </div>
   );
