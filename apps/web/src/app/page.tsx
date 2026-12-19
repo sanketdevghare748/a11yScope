@@ -13,14 +13,12 @@ import {
   GlobeIcon,
   KeyIcon,
   LockIcon,
-  PlayIcon,
   SearchIcon,
   ShieldCheckIcon,
-  SparklesIcon,
   TrashIcon,
   XIcon,
 } from '../components/Icons';
-import { ConfirmDialog, ScanStatusBadge, getScoreColors } from '../components/UiPrimitives';
+import { ConfirmDialog, ScanStatusBadge, SwitchToggle, getScoreColors } from '../components/UiPrimitives';
 
 const ALL_CRITERIA_IDS = WCAG_22_AA_CATALOG.map((c) => c.id);
 const LEVEL_A_IDS = WCAG_22_AA_CATALOG.filter((c) => c.level === 'A').map((c) => c.id);
@@ -102,7 +100,7 @@ export default function DashboardPage() {
   const [authProfiles, setAuthProfiles] = useState<AuthProfileSummary[]>([]);
   const [maxStoredScans, setMaxStoredScans] = useState(20);
 
-  // Audit Studio state
+  // Audit form state
   const [targetUrl, setTargetUrl] = useState('');
   const [maxPages, setMaxPages] = useState('');
   const [maxStatesPerPage, setMaxStatesPerPage] = useState('');
@@ -409,36 +407,36 @@ export default function DashboardPage() {
 
   const quotaFull = scans.length >= maxStoredScans;
   const quotaBarColor = quotaFull
-    ? 'bg-rose-500'
+    ? 'bg-red-600'
     : kpis.quotaPct >= 80
       ? 'bg-amber-500'
-      : 'bg-[var(--brand)]';
+      : 'bg-gradient-to-r from-orange-500 to-amber-400';
 
   return (
     <div className="space-y-8">
-      {/* Page Title & Quick Audit Presets */}
-      <section aria-label="Workspace Overview" className="space-y-5">
+      {/* Page Title & Presets */}
+      <section aria-label="Workspace Overview" className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[var(--brand-text)]">
-              <SparklesIcon className="h-3 w-3" />
-              Enterprise Compliance Studio
-            </span>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-              Accessibility Compliance Workspace
+            <h1 className="text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
+              Accessibility Workspace
             </h1>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Launch authenticated multi-page WCAG 2.2 AA, keyboard focus, interactive state, and NVDA/AXTree audits.
+            <p className="mt-1 text-sm text-stone-600">
+              Audit authenticated web apps across WCAG 2.2 AA, keyboard focus, interactive states, and screen reader speech.
             </p>
           </div>
 
-          <div role="group" aria-label="Crawl Presets" className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Crawl Presets"
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-stone-200 bg-stone-100/80 p-1"
+          >
             {(
               [
                 ['quick', 'Quick 1-Page'],
-                ['safe', 'Multi-Page Safe Crawl'],
-                ['full', 'Full App (20 Templates)'],
-                ['keyboard', 'Keyboard & Focus'],
+                ['safe', 'Multi-Page Safe'],
+                ['full', 'Full App (20)'],
+                ['keyboard', 'Keyboard Only'],
               ] as const
             ).map(([presetKey, label]) => {
               const active = activeQuickPreset === presetKey;
@@ -448,11 +446,10 @@ export default function DashboardPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => applyQuickPreset(presetKey)}
-                  style={active ? { backgroundImage: 'var(--brand-gradient)' } : undefined}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                     active
-                      ? 'border-transparent text-white shadow-sm ring-2 ring-[var(--brand-border)]'
-                      : 'border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-secondary)] shadow-2xs hover:border-[var(--brand)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand-text)]'
+                      ? 'bg-orange-600 text-white shadow-xs'
+                      : 'text-stone-600 hover:bg-white hover:text-stone-900'
                   }`}
                 >
                   {label}
@@ -462,66 +459,62 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Colorful SaaS KPI Strip */}
+        {/* Clean SaaS KPI Strip */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative overflow-hidden rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
-            <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundImage: 'var(--brand-gradient)' }} />
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
-              <span>REPORT STORAGE QUOTA</span>
-              <span className="rounded-md bg-[var(--brand-soft)] px-2 py-0.5 tabular-nums text-[var(--brand-text)]">
+          <div className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+            <div className="flex items-center justify-between text-xs font-medium text-stone-500">
+              <span>Storage Quota</span>
+              <span className="rounded-md bg-amber-50 px-2 py-0.5 font-semibold tabular-nums text-amber-800 ring-1 ring-amber-200/80">
                 {kpis.quotaPct}%
               </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold tabular-nums text-[var(--text-primary)]">{scans.length}</span>
-              <span className="text-sm font-medium text-[var(--text-muted)]">/ {maxStoredScans} audits</span>
+            <div className="mt-2.5 flex items-baseline gap-1.5">
+              <span className="text-2xl font-bold tabular-nums text-stone-900">{scans.length}</span>
+              <span className="text-sm text-stone-500">/ {maxStoredScans} reports</span>
             </div>
-            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
               <div className={`h-full rounded-full transition-all ${quotaBarColor}`} style={{ width: `${kpis.quotaPct}%` }} />
             </div>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500" />
-            <div className="text-xs font-semibold text-[var(--text-muted)]">AVERAGE READINESS SCORE</div>
-            <div className="mt-2 flex items-baseline gap-2">
+          <div className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+            <div className="text-xs font-medium text-stone-500">Average Readiness</div>
+            <div className="mt-2.5 flex items-baseline gap-2.5">
               <span className={`text-2xl font-bold tabular-nums ${getScoreColors(kpis.avgScore).text}`}>
                 {kpis.avgScore !== null ? `${kpis.avgScore}/100` : '—'}
               </span>
-              <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${getScoreColors(kpis.avgScore).badge}`}>
+              <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${getScoreColors(kpis.avgScore).badge}`}>
                 {getScoreColors(kpis.avgScore).label}
               </span>
             </div>
-            <p className="mt-2 text-xs text-[var(--text-muted)]">Across completed audits in workspace</p>
+            <p className="mt-2.5 text-xs text-stone-500">Across completed workspace audits</p>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600" />
-            <div className="text-xs font-semibold text-[var(--text-muted)]">ACTIVE WORKER QUEUE</div>
-            <div className="mt-2 flex items-center gap-2">
-              <span className="text-2xl font-bold tabular-nums text-[var(--text-primary)]">{kpis.activeCount}</span>
+          <div className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+            <div className="text-xs font-medium text-stone-500">Active Queue</div>
+            <div className="mt-2.5 flex items-center gap-2.5">
+              <span className="text-2xl font-bold tabular-nums text-stone-900">{kpis.activeCount}</span>
               {kpis.activeCount > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-blue-600" />
-                  Scanning now
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-800 ring-1 ring-orange-200">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-orange-500" />
+                  Running
                 </span>
               ) : (
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                  Idle &amp; ready
+                <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-600">
+                  Idle
                 </span>
               )}
             </div>
-            <p className="mt-2 text-xs text-[var(--text-muted)]">Isolated headless Chromium per job</p>
+            <p className="mt-2.5 text-xs text-stone-500">Isolated Chromium worker per scan</p>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-4 shadow-xs">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 to-fuchsia-500" />
-            <div className="text-xs font-semibold text-[var(--text-muted)]">ENCRYPTED AUTH VAULT</div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tabular-nums text-[var(--text-primary)]">{authProfiles.length}</span>
-              <span className="text-xs font-medium text-[var(--text-muted)]">saved session(s)</span>
+          <div className="rounded-xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+            <div className="text-xs font-medium text-stone-500">Auth Sessions</div>
+            <div className="mt-2.5 flex items-baseline gap-2">
+              <span className="text-2xl font-bold tabular-nums text-stone-900">{authProfiles.length}</span>
+              <span className="text-xs text-stone-500">encrypted profile(s)</span>
             </div>
-            <p className="mt-2 text-xs text-[var(--text-muted)]">AES-256-GCM cookies &amp; auto-login</p>
+            <p className="mt-2.5 text-xs text-stone-500">AES-256-GCM vault storage</p>
           </div>
         </div>
       </section>
@@ -530,17 +523,17 @@ export default function DashboardPage() {
         <div
           role={notice.kind === 'error' ? 'alert' : 'status'}
           aria-live="polite"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-xs ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
             notice.kind === 'error'
-              ? 'border-rose-300 bg-rose-100 text-rose-950'
-              : 'border-emerald-300 bg-emerald-100 text-emerald-950'
+              ? 'border-red-200 bg-red-50 text-red-900'
+              : 'border-amber-200 bg-amber-50 text-amber-950'
           }`}
         >
           <span className="flex items-center gap-2">
             {notice.kind === 'error' ? (
-              <AlertTriangleIcon className="h-4 w-4 shrink-0" />
+              <AlertTriangleIcon className="h-4 w-4 shrink-0 text-red-600" />
             ) : (
-              <CheckCircleIcon className="h-4 w-4 shrink-0" />
+              <CheckCircleIcon className="h-4 w-4 shrink-0 text-orange-600" />
             )}
             {notice.text}
           </span>
@@ -548,7 +541,7 @@ export default function DashboardPage() {
             type="button"
             onClick={() => setNotice(null)}
             aria-label="Dismiss message"
-            className="rounded-lg p-1 hover:bg-black/10"
+            className="rounded-lg p-1 text-stone-500 hover:bg-black/5 hover:text-stone-900"
           >
             <XIcon className="h-4 w-4" />
           </button>
@@ -557,29 +550,23 @@ export default function DashboardPage() {
 
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Audit Configuration Studio */}
+        {/* Left: Audit Configuration */}
         <section
           aria-labelledby="launcher-heading"
-          className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-6 shadow-xs lg:col-span-7"
+          className="rounded-xl border border-stone-200/90 bg-white p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)] lg:col-span-7"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-card)] pb-4">
-            <div className="flex items-center gap-3">
-              <span
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-xs"
-                style={{ backgroundImage: 'var(--brand-gradient)' }}
-              >
-                <PlayIcon className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 id="launcher-heading" className="text-base font-bold text-[var(--text-primary)]">
-                  New Audit Configuration
-                </h2>
-                <p className="text-xs text-[var(--text-muted)]">Configure target URL, crawl depth, engines &amp; WCAG criteria</p>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+            <div>
+              <h2 id="launcher-heading" className="text-base font-semibold text-stone-900">
+                Configure Audit
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Target application URL, crawl depth, screen reader engine, and WCAG criteria
+              </p>
             </div>
             {selectedAuthProfileId && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
-                <LockIcon className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">
+                <LockIcon className="h-3.5 w-3.5 text-orange-600" />
                 Auth Session Attached
               </span>
             )}
@@ -587,11 +574,11 @@ export default function DashboardPage() {
 
           <form onSubmit={handleStartScan} className="mt-5 space-y-5">
             <div>
-              <label htmlFor="target-url" className="block text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+              <label htmlFor="target-url" className="block text-xs font-medium text-stone-700">
                 Target Website or App URL
               </label>
               <div className="relative mt-1.5">
-                <GlobeIcon className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
+                <GlobeIcon className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-stone-400" />
                 <input
                   id="target-url"
                   type="url"
@@ -599,14 +586,14 @@ export default function DashboardPage() {
                   value={targetUrl}
                   onChange={(e) => setTargetUrl(e.target.value)}
                   placeholder="https://app.yourcompany.com/dashboard"
-                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-input)] py-2.5 pl-10 pr-3.5 text-sm text-[var(--text-primary)] shadow-2xs placeholder:text-[var(--text-muted)]"
+                  className="w-full rounded-xl border border-stone-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-orange-500"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="max-pages" className="block text-xs font-semibold text-[var(--text-secondary)]">
+                <label htmlFor="max-pages" className="block text-xs font-medium text-stone-700">
                   Max Pages to Crawl
                 </label>
                 <input
@@ -619,13 +606,13 @@ export default function DashboardPage() {
                     setMaxPages(e.target.value.replace(/[^0-9]/g, ''));
                   }}
                   placeholder="3 (default, max 50)"
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-input)] px-3.5 py-2 text-sm text-[var(--text-primary)] shadow-2xs placeholder:text-[var(--text-muted)]"
+                  className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-orange-500"
                 />
               </div>
 
               <div>
-                <label htmlFor="max-states" className="block text-xs font-semibold text-[var(--text-secondary)]">
-                  Interactive States / Page
+                <label htmlFor="max-states" className="block text-xs font-medium text-stone-700">
+                  Interactive States per Page
                 </label>
                 <input
                   id="max-states"
@@ -637,19 +624,19 @@ export default function DashboardPage() {
                     setMaxStatesPerPage(e.target.value.replace(/[^0-9]/g, ''));
                   }}
                   placeholder="8 (default, max 25)"
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-input)] px-3.5 py-2 text-sm text-[var(--text-primary)] shadow-2xs placeholder:text-[var(--text-muted)]"
+                  className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-orange-500"
                 />
               </div>
 
               <div>
-                <label htmlFor="sr-mode" className="block text-xs font-semibold text-[var(--text-secondary)]">
+                <label htmlFor="sr-mode" className="block text-xs font-medium text-stone-700">
                   Screen Reader / NVDA Mode
                 </label>
                 <select
                   id="sr-mode"
                   value={screenReaderMode}
                   onChange={(e) => setScreenReaderMode(e.target.value as 'virtual_sr' | 'real_nvda' | 'both')}
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-2xs"
+                  className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-orange-500"
                 >
                   <option value="virtual_sr">Virtual SR + AXTree (Linux/Docker)</option>
                   <option value="real_nvda">Real Windows NVDA (Guidepup)</option>
@@ -658,15 +645,14 @@ export default function DashboardPage() {
               </div>
 
               <div>
-                <label htmlFor="ai-provider" className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
-                  <SparklesIcon className="h-3.5 w-3.5 text-violet-500" />
+                <label htmlFor="ai-provider" className="block text-xs font-medium text-stone-700">
                   Multimodal AI Auditor (Tier 4)
                 </label>
                 <select
                   id="ai-provider"
                   value={aiProvider}
                   onChange={(e) => setAiProvider(e.target.value as 'none' | 'gemini' | 'openai' | 'anthropic')}
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-2xs"
+                  className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-orange-500"
                 >
                   <option value="none">Deterministic Only (No AI calls)</option>
                   <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
@@ -677,9 +663,9 @@ export default function DashboardPage() {
             </div>
 
             {aiProvider !== 'none' && (
-              <div className="grid grid-cols-1 gap-4 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] p-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="ai-model" className="block text-xs font-semibold text-[var(--brand-text)]">
+                  <label htmlFor="ai-model" className="block text-xs font-medium text-stone-700">
                     Model Override (Optional)
                   </label>
                   <input
@@ -688,11 +674,11 @@ export default function DashboardPage() {
                     value={aiModel}
                     onChange={(e) => setAiModel(e.target.value)}
                     placeholder={DEFAULT_MODEL_BY_PROVIDER[aiProvider]}
-                    className="mt-1 w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                    className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                   />
                 </div>
                 <div>
-                  <label htmlFor="ai-key" className="block text-xs font-semibold text-[var(--brand-text)]">
+                  <label htmlFor="ai-key" className="block text-xs font-medium text-stone-700">
                     BYOK API Key (Optional)
                   </label>
                   <input
@@ -701,82 +687,70 @@ export default function DashboardPage() {
                     value={aiApiKey}
                     onChange={(e) => setAiApiKey(e.target.value)}
                     placeholder="Blank = use server .env key"
-                    className="mt-1 w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                    className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                   />
                 </div>
               </div>
             )}
 
-            {/* Guardrails */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label
-                htmlFor="safe-mode"
-                className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3.5 transition-all ${
-                  safeModeEnabled
-                    ? 'border-[var(--brand-border)] bg-[var(--brand-soft)]'
-                    : 'border-[var(--border-card)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
-                }`}
-              >
+            {/* Clean Switch Controls */}
+            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-stone-50/50">
+              <div className="flex items-center justify-between gap-4 px-4 py-3">
                 <div>
-                  <div className="text-xs font-bold text-[var(--text-primary)]">Safe-Mode Guardrails</div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-                    Blocks DELETE/PATCH/PUT and destructive buttons like logout/checkout.
+                  <label htmlFor="safe-mode" className="text-xs font-semibold text-stone-900">
+                    Safe-Mode Guardrails
+                  </label>
+                  <p className="mt-0.5 text-[11px] text-stone-500">
+                    Blocks DELETE/PATCH/PUT requests and destructive buttons like logout or checkout.
                   </p>
                 </div>
-                <input
+                <SwitchToggle
                   id="safe-mode"
-                  type="checkbox"
+                  label="Safe-Mode Guardrails"
                   checked={safeModeEnabled}
-                  onChange={(e) => setSafeModeEnabled(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-[var(--border-input)] accent-[var(--brand)]"
+                  onChange={setSafeModeEnabled}
                 />
-              </label>
+              </div>
 
-              <label
-                htmlFor="best-practices-toggle"
-                className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3.5 transition-all ${
-                  includeBestPractices
-                    ? 'border-[var(--brand-border)] bg-[var(--brand-soft)]'
-                    : 'border-[var(--border-card)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
-                }`}
-              >
+              <div className="flex items-center justify-between gap-4 px-4 py-3">
                 <div>
-                  <div className="text-xs font-bold text-[var(--text-primary)]">Best Practices Advisory</div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-                    Include non-WCAG rules (disabled by default for strict AA compliance).
+                  <label htmlFor="best-practices-toggle" className="text-xs font-semibold text-stone-900">
+                    Include Best Practices Advisory
+                  </label>
+                  <p className="mt-0.5 text-[11px] text-stone-500">
+                    Include non-WCAG rules (disabled by default for strict AA reporting).
                   </p>
                 </div>
-                <input
+                <SwitchToggle
                   id="best-practices-toggle"
-                  type="checkbox"
+                  label="Include Best Practices Advisory"
                   checked={includeBestPractices}
-                  onChange={(e) => setIncludeBestPractices(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-[var(--border-input)] accent-[var(--brand)]"
+                  onChange={setIncludeBestPractices}
                 />
-              </label>
+              </div>
             </div>
 
             {/* WCAG Criteria Expandable Panel */}
-            <div className="overflow-hidden rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)]">
+            <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
               <button
                 type="button"
                 aria-expanded={showCriteriaPicker}
                 onClick={() => setShowCriteriaPicker((v) => !v)}
-                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-stone-800 hover:bg-stone-50"
               >
                 <span>
-                  WCAG 2.2 Criteria Scope:{' '}
-                  <span className="ml-1 rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 font-bold text-[var(--brand-text)]">
+                  WCAG 2.2 Criteria Scope{' '}
+                  <span className="ml-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900">
                     {selectedCriteria.length} / 55 selected
                   </span>
                 </span>
                 <ChevronDownIcon
-                  className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${showCriteriaPicker ? 'rotate-180' : ''}`}
+                  className={`h-4 w-4 text-stone-500 transition-transform ${showCriteriaPicker ? 'rotate-180' : ''}`}
                 />
               </button>
 
               {showCriteriaPicker && (
-                <div className="space-y-4 border-t border-[var(--border-card)] bg-[var(--bg-subtle)] p-4">
+                <div className="space-y-4 border-t border-stone-200 bg-stone-50/50 p-4">
                   <div className="flex flex-wrap gap-1.5">
                     {(
                       [
@@ -798,11 +772,10 @@ export default function DashboardPage() {
                             setActiveQuickPreset(null);
                             applyCriteriaPreset(presetKey);
                           }}
-                          style={active ? { backgroundColor: 'var(--brand)' } : undefined}
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all ${
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-all ${
                             active
-                              ? 'border-transparent text-white shadow-xs'
-                              : 'border-[var(--border-card)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--brand)] hover:text-[var(--brand-text)]'
+                              ? 'border-orange-600 bg-orange-600 text-white shadow-xs'
+                              : 'border-stone-200 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50 hover:text-orange-800'
                           }`}
                         >
                           {label}
@@ -813,13 +786,13 @@ export default function DashboardPage() {
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {PRINCIPLES.map((principle) => (
-                      <fieldset key={principle} className="rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] p-3">
-                        <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      <fieldset key={principle} className="rounded-xl border border-stone-200 bg-white p-3">
+                        <legend className="px-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                           {principle}
                         </legend>
                         <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
                           {criteriaByPrinciple[principle].map((c) => (
-                            <label key={c.id} className="flex cursor-pointer items-start gap-2 text-xs text-[var(--text-secondary)]">
+                            <label key={c.id} className="flex cursor-pointer items-start gap-2 text-xs text-stone-700">
                               <input
                                 type="checkbox"
                                 checked={selectedCriteria.includes(c.id)}
@@ -827,11 +800,11 @@ export default function DashboardPage() {
                                   setActiveQuickPreset(null);
                                   toggleCriterion(c.id);
                                 }}
-                                className="mt-0.5 h-3.5 w-3.5 rounded border-[var(--border-input)] accent-[var(--brand)]"
+                                className="mt-0.5 h-3.5 w-3.5 rounded border-stone-300 accent-orange-600"
                               />
                               <span>
-                                <strong className="text-[var(--text-primary)]">{c.id}</strong> {c.name}{' '}
-                                <span className="text-[var(--text-muted)]">({c.level})</span>
+                                <strong className="text-stone-900">{c.id}</strong> {c.name}{' '}
+                                <span className="text-stone-400">({c.level})</span>
                               </span>
                             </label>
                           ))}
@@ -846,55 +819,53 @@ export default function DashboardPage() {
             {quotaFull && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-100 px-4 py-3 text-xs text-amber-950"
+                className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
               >
-                <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
                 <span>
                   <strong>Storage cap reached ({scans.length}/{maxStoredScans} audits).</strong>{' '}
-                  Delete an unnecessary scan in <em>Recent Accessibility Audits</em> below before starting a new audit.
+                  Delete an unnecessary scan below before launching a new audit.
                 </span>
               </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="text-xs text-[var(--text-muted)]">
+              <span className="text-xs text-stone-500">
                 Runs DOM + Keyboard + Interactive States + AXTree/NVDA
               </span>
               <button
                 type="submit"
                 disabled={submitting || quotaFull}
-                style={{ backgroundImage: 'var(--brand-gradient)' }}
-                className="inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-semibold text-white shadow-md hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-500 px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-orange-600/20 hover:from-orange-700 hover:to-amber-600 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <ShieldCheckIcon className="h-4 w-4" />
-                {submitting ? 'Queuing Audit...' : `Launch Audit (${selectedCriteria.length} Criteria)`}
+                {submitting ? 'Queuing Audit...' : `Run Audit (${selectedCriteria.length} Criteria)`}
               </button>
             </div>
           </form>
         </section>
 
-        {/* Right: Encrypted Authentication Vault */}
+        {/* Right: Authentication Vault */}
         <section
           aria-labelledby="vault-heading"
-          className="flex flex-col rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-6 shadow-xs lg:col-span-5"
+          className="flex flex-col rounded-xl border border-stone-200/90 bg-white p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)] lg:col-span-5"
         >
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--border-card)] pb-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-xs">
+          <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-orange-600 ring-1 ring-amber-200">
                 <KeyIcon className="h-4 w-4" />
               </span>
               <div>
-                <h2 id="vault-heading" className="text-base font-bold text-[var(--text-primary)]">
+                <h2 id="vault-heading" className="text-base font-semibold text-stone-900">
                   Authentication Vault
                 </h2>
-                <p className="text-xs text-[var(--text-muted)]">Extension-free SSO, MFA, or staging login sessions</p>
+                <p className="text-xs text-stone-500">SSO, MFA, or staging auto-login sessions</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setShowLiveAuthModal(true)}
-              style={{ backgroundImage: 'var(--brand-gradient)' }}
-              className="shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:brightness-110"
+              className="shrink-0 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-600 hover:text-white"
             >
               + Live Login
             </button>
@@ -902,13 +873,13 @@ export default function DashboardPage() {
 
           <div className="mt-4 flex-1 space-y-4">
             <div>
-              <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+              <div className="mb-2 flex items-center justify-between text-xs font-medium text-stone-600">
                 <span>Saved Sessions ({authProfiles.length})</span>
                 {selectedAuthProfileId && (
                   <button
                     type="button"
                     onClick={() => setSelectedAuthProfileId('')}
-                    className="font-semibold text-[var(--brand)] hover:underline"
+                    className="font-semibold text-orange-700 hover:underline"
                   >
                     Use Public / No Auth
                   </button>
@@ -916,8 +887,8 @@ export default function DashboardPage() {
               </div>
 
               {authProfiles.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[var(--border-input)] bg-[var(--bg-subtle)] p-4 text-center text-xs text-[var(--text-muted)]">
-                  No saved sessions yet. Public pages will be scanned, or connect an authenticated app below.
+                <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-4 text-center text-xs text-stone-500">
+                  No saved sessions yet. Public URLs will be audited unless you add a session below.
                 </div>
               ) : (
                 <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
@@ -929,10 +900,10 @@ export default function DashboardPage() {
                         key={p.id}
                         className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 transition-all ${
                           selected
-                            ? 'border-[var(--brand)] bg-[var(--brand-soft)] shadow-2xs'
+                            ? 'border-orange-500 bg-amber-50/70 ring-1 ring-orange-500/20'
                             : exp.expired
-                              ? 'border-rose-300 bg-rose-500/10'
-                              : 'border-[var(--border-card)] bg-[var(--bg-subtle)] hover:border-[var(--brand)]'
+                              ? 'border-red-200 bg-red-50/50'
+                              : 'border-stone-200 bg-white hover:border-amber-300'
                         }`}
                       >
                         <button
@@ -943,16 +914,16 @@ export default function DashboardPage() {
                           <span
                             className={`h-3.5 w-3.5 shrink-0 rounded-full border-2 ${
                               selected
-                                ? 'border-[var(--brand)] bg-[var(--brand)]'
-                                : 'border-[var(--border-input)] bg-[var(--bg-card)]'
+                                ? 'border-orange-600 bg-orange-600'
+                                : 'border-stone-300 bg-white'
                             }`}
                           />
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-bold text-[var(--text-primary)]">{p.name}</div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                            <div className="truncate text-xs font-semibold text-stone-900">{p.name}</div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500">
                               <span>{p.roleLabel}</span>
                               <span>·</span>
-                              <span className={exp.expired ? 'font-semibold text-rose-600' : 'font-semibold text-emerald-600'}>
+                              <span className={exp.expired ? 'font-medium text-red-700' : 'font-medium text-emerald-700'}>
                                 {exp.text}
                               </span>
                             </div>
@@ -962,7 +933,7 @@ export default function DashboardPage() {
                           type="button"
                           aria-label={`Remove auth session ${p.name}`}
                           onClick={() => handleDeleteAuthProfile(p.id)}
-                          className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-rose-100 hover:text-rose-700"
+                          className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-700"
                         >
                           <TrashIcon className="h-4 w-4" />
                         </button>
@@ -973,13 +944,13 @@ export default function DashboardPage() {
               )}
             </div>
 
-            {/* Session Creation Tabs */}
-            <div className="space-y-3 rounded-xl border border-[var(--border-card)] bg-[var(--bg-subtle)] p-3.5">
-              <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] p-1 text-[11px] font-semibold">
+            {/* Segmented Session Capture Control */}
+            <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-stone-200/60 p-1 text-[11px] font-medium">
                 {(
                   [
                     ['live', 'Live SSO/MFA'],
-                    ['form', 'Form Auto-Login'],
+                    ['form', 'Form Login'],
                     ['json', 'JSON / CLI'],
                   ] as const
                 ).map(([tabKey, label]) => {
@@ -990,11 +961,10 @@ export default function DashboardPage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setAuthSubTab(tabKey)}
-                      style={active ? { backgroundColor: 'var(--brand)' } : undefined}
                       className={`rounded-md px-2 py-1.5 transition-all ${
                         active
-                          ? 'text-white shadow-xs'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                          ? 'bg-white font-semibold text-orange-700 shadow-2xs ring-1 ring-stone-200'
+                          : 'text-stone-600 hover:text-stone-900'
                       }`}
                     >
                       {label}
@@ -1004,16 +974,16 @@ export default function DashboardPage() {
               </div>
 
               {authSubTab === 'live' && (
-                <div className="space-y-2.5 text-xs text-[var(--text-secondary)]">
-                  <p>
-                    Sign into any Okta, Google Workspace, Azure AD, or OTP-gated app inside an isolated cloud browser and capture encrypted cookies in one click.
+                <div className="space-y-2.5 text-xs text-stone-600">
+                  <p className="leading-relaxed">
+                    Log into Okta, Google Workspace, Azure AD, or OTP portals in an isolated browser container and save encrypted cookies.
                   </p>
                   <button
                     type="button"
                     onClick={() => setShowLiveAuthModal(true)}
-                    className="w-full rounded-xl border border-[var(--brand-border)] bg-[var(--bg-card)] py-2 text-xs font-semibold text-[var(--brand-text)] hover:bg-[var(--brand-soft)]"
+                    className="w-full rounded-lg border border-stone-300 bg-white py-2 text-xs font-semibold text-stone-800 hover:border-orange-300 hover:bg-amber-50 hover:text-orange-800"
                   >
-                    Open Interactive Cloud Browser
+                    Open Interactive Browser
                   </button>
                 </div>
               )}
@@ -1025,7 +995,7 @@ export default function DashboardPage() {
                     value={formLoginUrl}
                     onChange={(e) => setFormLoginUrl(e.target.value)}
                     placeholder="Login URL (https://staging.app.com/login)"
-                    className="w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -1033,14 +1003,14 @@ export default function DashboardPage() {
                       value={formUsername}
                       onChange={(e) => setFormUsername(e.target.value)}
                       placeholder="Email / username"
-                      className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                     />
                     <input
                       type="password"
                       value={formPassword}
                       onChange={(e) => setFormPassword(e.target.value)}
                       placeholder="Password (encrypted)"
-                      className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -1049,14 +1019,14 @@ export default function DashboardPage() {
                       value={formProfileName}
                       onChange={(e) => setFormProfileName(e.target.value)}
                       placeholder="Profile name"
-                      className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                     />
                     <input
                       type="text"
                       value={formPostLoginPattern}
                       onChange={(e) => setFormPostLoginPattern(e.target.value)}
                       placeholder="Post-login URL keyword"
-                      className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                     />
                   </div>
                   <div className="flex items-center gap-2">
@@ -1065,13 +1035,12 @@ export default function DashboardPage() {
                       value={formRoleLabel}
                       onChange={(e) => setFormRoleLabel(e.target.value)}
                       placeholder="Role label (e.g. QA User)"
-                      className="flex-1 rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      className="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-400"
                     />
                     <button
                       type="button"
                       onClick={handleSaveFormAuthProfile}
-                      style={{ backgroundColor: 'var(--brand)' }}
-                      className="rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:opacity-90"
+                      className="rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-orange-700"
                     >
                       Save Login
                     </button>
@@ -1087,12 +1056,12 @@ export default function DashboardPage() {
                     value={inlineStorageStateJson}
                     onChange={(e) => setInlineStorageStateJson(e.target.value)}
                     placeholder='Paste Playwright storageState JSON...'
-                    className="w-full rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-3 py-2 font-mono text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                    className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-[11px] text-stone-900 placeholder:text-stone-400"
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewProfileForm((v) => !v)}
-                    className="text-xs font-semibold text-[var(--brand)] hover:underline"
+                    className="text-xs font-semibold text-orange-700 hover:underline"
                   >
                     {showNewProfileForm ? 'Hide Save Options' : '+ Encrypt & Save as Reusable Profile'}
                   </button>
@@ -1104,21 +1073,20 @@ export default function DashboardPage() {
                           value={newProfileName}
                           onChange={(e) => setNewProfileName(e.target.value)}
                           placeholder="Profile name"
-                          className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+                          className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
                         />
                         <input
                           type="text"
                           value={newProfileRole}
                           onChange={(e) => setNewProfileRole(e.target.value)}
                           placeholder="Role label"
-                          className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+                          className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
                         />
                       </div>
                       <button
                         type="button"
                         onClick={handleSaveAuthProfile}
-                        style={{ backgroundColor: 'var(--brand)' }}
-                        className="w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                        className="w-full rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-700"
                       >
                         Encrypt &amp; Save Profile
                       </button>
@@ -1131,16 +1099,18 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* Recent Accessibility Audits History Table */}
-      <section aria-labelledby="history-heading" className="rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-6 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-card)] pb-4">
-          <div className="flex items-center gap-3">
-            <h2 id="history-heading" className="text-lg font-bold text-[var(--text-primary)]">
-              Recent Accessibility Audits
+      {/* Audit History Table */}
+      <section aria-labelledby="history-heading" className="rounded-xl border border-stone-200/90 bg-white p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 pb-4">
+          <div className="flex items-center gap-2.5">
+            <h2 id="history-heading" className="text-base font-semibold text-stone-900">
+              Recent Audits
             </h2>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
-                quotaFull ? 'bg-rose-100 text-rose-900' : 'bg-[var(--brand-soft)] text-[var(--brand-text)]'
+                quotaFull
+                  ? 'bg-red-50 text-red-700 ring-1 ring-red-200'
+                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
               }`}
             >
               {scans.length} / {maxStoredScans}
@@ -1149,18 +1119,18 @@ export default function DashboardPage() {
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
-              <SearchIcon className="pointer-events-none absolute left-3 top-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <SearchIcon className="pointer-events-none absolute left-3 top-2 h-3.5 w-3.5 text-stone-400" />
               <input
                 type="search"
                 aria-label="Filter audits by URL or auth profile"
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
                 placeholder="Filter by URL or session..."
-                className="w-52 rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] py-1.5 pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                className="w-52 rounded-lg border border-stone-300 bg-white py-1.5 pl-8 pr-3 text-xs text-stone-900 placeholder:text-stone-400 focus:border-orange-500"
               />
             </div>
 
-            <div className="flex rounded-lg border border-[var(--border-card)] bg-[var(--bg-subtle)] p-0.5 text-xs font-semibold">
+            <div className="inline-flex rounded-lg border border-stone-200 bg-stone-100/80 p-0.5 text-xs font-medium">
               {(['all', 'completed', 'running', 'failed'] as const).map((st) => {
                 const active = historyStatusFilter === st;
                 return (
@@ -1169,11 +1139,10 @@ export default function DashboardPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setHistoryStatusFilter(st)}
-                    style={active ? { backgroundColor: 'var(--brand)' } : undefined}
                     className={`rounded-md px-2.5 py-1 capitalize transition-all ${
                       active
-                        ? 'text-white shadow-xs'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                        ? 'bg-orange-600 font-semibold text-white shadow-2xs'
+                        : 'text-stone-600 hover:bg-white hover:text-stone-900'
                     }`}
                   >
                     {st}
@@ -1187,21 +1156,21 @@ export default function DashboardPage() {
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-[var(--border-card)] text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                <th className="py-2.5 pr-4">Target Application</th>
-                <th className="py-2.5 pr-4">Status</th>
-                <th className="py-2.5 pr-4">Readiness Score</th>
-                <th className="py-2.5 pr-4">Coverage</th>
-                <th className="py-2.5 pr-4">Started</th>
-                <th className="py-2.5 text-right">Actions</th>
+              <tr className="border-b border-stone-200 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                <th className="rounded-l-lg px-3 py-2.5">Target Application</th>
+                <th className="px-3 py-2.5">Status</th>
+                <th className="px-3 py-2.5">Score</th>
+                <th className="px-3 py-2.5">Coverage</th>
+                <th className="px-3 py-2.5">Started</th>
+                <th className="rounded-r-lg px-3 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border-card)]">
+            <tbody className="divide-y divide-stone-100">
               {filteredScans.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-[var(--text-muted)]">
+                  <td colSpan={6} className="py-10 text-center text-sm text-stone-500">
                     {scans.length === 0
-                      ? 'No audits yet. Enter any URL above and launch your first WCAG 2.2 compliance scan.'
+                      ? 'No audits yet. Enter any URL above to run your first WCAG 2.2 audit.'
                       : 'No audits match the current filter.'}
                   </td>
                 </tr>
@@ -1209,30 +1178,30 @@ export default function DashboardPage() {
                 filteredScans.map((scan) => {
                   const scoreColors = getScoreColors(scan.score);
                   return (
-                    <tr key={scan.id} className="transition-colors hover:bg-[var(--bg-hover)]">
-                      <td className="py-3.5 pr-4">
-                        <div className="max-w-xs truncate font-semibold text-[var(--text-primary)] sm:max-w-sm">
-                          <Link href={`/scans/${scan.id}`} className="hover:text-[var(--brand)] hover:underline">
+                    <tr key={scan.id} className="transition-colors hover:bg-amber-50/40">
+                      <td className="px-3 py-3.5">
+                        <div className="max-w-xs truncate font-medium text-stone-900 sm:max-w-sm">
+                          <Link href={`/scans/${scan.id}`} className="hover:text-orange-700 hover:underline">
                             {scan.targetUrl}
                           </Link>
                         </div>
                         {scan.authProfile && (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-[var(--brand-soft)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--brand-text)]">
-                            <LockIcon className="h-3 w-3" />
+                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-amber-200/70">
+                            <LockIcon className="h-3 w-3 text-orange-600" />
                             {scan.authProfile.name} ({scan.authProfile.roleLabel})
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 pr-4">
+                      <td className="px-3 py-3.5">
                         <ScanStatusBadge status={scan.status} />
                       </td>
-                      <td className="py-3.5 pr-4">
+                      <td className="px-3 py-3.5">
                         {scan.score !== null ? (
                           <div className="flex items-center gap-2.5">
-                            <span className={`rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${scoreColors.badge}`}>
+                            <span className={`rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${scoreColors.badge}`}>
                               {scan.score}/100
                             </span>
-                            <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-[var(--bg-subtle)] sm:block">
+                            <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-stone-100 sm:block">
                               <div
                                 className="h-full rounded-full"
                                 style={{ width: `${scan.score}%`, backgroundColor: scoreColors.ring }}
@@ -1240,22 +1209,22 @@ export default function DashboardPage() {
                             </div>
                           </div>
                         ) : (
-                          <span className="text-xs text-[var(--text-muted)]">—</span>
+                          <span className="text-xs text-stone-400">—</span>
                         )}
                       </td>
-                      <td className="py-3.5 pr-4 text-xs tabular-nums text-[var(--text-secondary)]">
-                        <span className="font-semibold text-[var(--text-primary)]">{scan.pagesScanned}</span> pages ·{' '}
-                        <span className="font-semibold text-[var(--text-primary)]">{scan.statesExplored}</span> states ·{' '}
+                      <td className="px-3 py-3.5 text-xs tabular-nums text-stone-600">
+                        <span className="font-semibold text-stone-800">{scan.pagesScanned}</span> pages ·{' '}
+                        <span className="font-semibold text-stone-800">{scan.statesExplored}</span> states ·{' '}
                         <span>{scan.totalRawIssues} raw</span>
                       </td>
-                      <td className="py-3.5 pr-4 text-xs text-[var(--text-muted)]">
+                      <td className="px-3 py-3.5 text-xs text-stone-500">
                         {formatDateTime(scan.startedAt)}
                       </td>
-                      <td className="py-3.5 text-right">
+                      <td className="px-3 py-3.5 text-right">
                         <div className="inline-flex items-center gap-2">
                           <Link
                             href={`/scans/${scan.id}`}
-                            className="rounded-lg border border-[var(--border-card)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-text)] hover:border-[var(--brand)] hover:bg-[var(--brand-soft)]"
+                            className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-orange-300 hover:bg-amber-50 hover:text-orange-800"
                           >
                             View Report
                           </Link>
@@ -1263,7 +1232,7 @@ export default function DashboardPage() {
                             type="button"
                             aria-label={`Delete report for ${scan.targetUrl}`}
                             onClick={() => setDeleteTarget(scan)}
-                            className="rounded-lg border border-transparent p-1.5 text-[var(--text-muted)] hover:border-rose-300 hover:bg-rose-100 hover:text-rose-700"
+                            className="rounded-lg border border-transparent p-1.5 text-stone-400 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
                           >
                             <TrashIcon className="h-4 w-4" />
                           </button>

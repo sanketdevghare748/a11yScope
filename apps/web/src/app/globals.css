@@ -1,109 +1,22 @@
 @import "tailwindcss";
 
-:root,
-[data-theme="indigo"] {
+:root {
   color-scheme: light;
-  --bg-app: #f4f6fb;
-  --bg-app-accent: radial-gradient(circle at top left, rgba(99, 102, 241, 0.12), transparent 42%),
-    radial-gradient(circle at top right, rgba(168, 85, 247, 0.1), transparent 38%);
-  --bg-header: rgba(255, 255, 255, 0.92);
-  --bg-card: #ffffff;
-  --bg-subtle: #f8fafc;
-  --bg-hover: #f1f5f9;
-  --bg-input: #ffffff;
-  --border-card: #e2e8f0;
-  --border-input: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --brand: #4f46e5;
-  --brand-hover: #4338ca;
-  --brand-soft: #eef2ff;
-  --brand-border: #c7d2fe;
-  --brand-text: #3730a3;
-  --brand-gradient: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-}
-
-[data-theme="ocean"] {
-  color-scheme: light;
-  --bg-app: #f2f8fc;
-  --bg-app-accent: radial-gradient(circle at top left, rgba(14, 165, 233, 0.13), transparent 42%),
-    radial-gradient(circle at top right, rgba(37, 99, 235, 0.1), transparent 38%);
-  --bg-header: rgba(255, 255, 255, 0.92);
-  --bg-card: #ffffff;
-  --bg-subtle: #f4f9fd;
-  --bg-hover: #e8f3fb;
-  --bg-input: #ffffff;
-  --border-card: #d6e4f0;
-  --border-input: #b8cfe3;
-  --text-primary: #0c1b2a;
-  --text-secondary: #3b536b;
-  --text-muted: #5c768f;
-  --brand: #0284c7;
-  --brand-hover: #0369a1;
-  --brand-soft: #e0f2fe;
-  --brand-border: #bae6fd;
-  --brand-text: #075985;
-  --brand-gradient: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
-}
-
-[data-theme="emerald"] {
-  color-scheme: light;
-  --bg-app: #f3faf7;
-  --bg-app-accent: radial-gradient(circle at top left, rgba(16, 185, 129, 0.13), transparent 42%),
-    radial-gradient(circle at top right, rgba(13, 148, 136, 0.1), transparent 38%);
-  --bg-header: rgba(255, 255, 255, 0.92);
-  --bg-card: #ffffff;
-  --bg-subtle: #f5fbf8;
-  --bg-hover: #e7f6ef;
-  --bg-input: #ffffff;
-  --border-card: #d3e7dd;
-  --border-input: #b5d5c6;
-  --text-primary: #0b1f17;
-  --text-secondary: #355448;
-  --text-muted: #527567;
-  --brand: #059669;
-  --brand-hover: #047857;
-  --brand-soft: #d1fae5;
-  --brand-border: #a7f3d0;
-  --brand-text: #065f46;
-  --brand-gradient: linear-gradient(135deg, #059669 0%, #0d9488 100%);
-}
-
-[data-theme="midnight"] {
-  color-scheme: dark;
-  --bg-app: #090d16;
-  --bg-app-accent: radial-gradient(circle at top left, rgba(99, 102, 241, 0.16), transparent 44%),
-    radial-gradient(circle at top right, rgba(14, 165, 233, 0.12), transparent 38%);
-  --bg-header: rgba(15, 23, 42, 0.88);
-  --bg-card: #111827;
-  --bg-subtle: #182234;
-  --bg-hover: #1f2b40;
-  --bg-input: #0f172a;
-  --border-card: #243247;
-  --border-input: #334155;
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --brand: #6366f1;
-  --brand-hover: #4f46e5;
-  --brand-soft: rgba(99, 102, 241, 0.18);
-  --brand-border: rgba(129, 140, 248, 0.4);
-  --brand-text: #c7d2fe;
-  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
 }
 
 body {
-  background-color: var(--bg-app);
-  background-image: var(--bg-app-accent);
-  background-attachment: fixed;
-  color: var(--text-primary);
+  background-color: #faf9f7;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(251, 146, 60, 0.14), transparent),
+    radial-gradient(ellipse 50% 35% at 100% 0%, rgba(250, 204, 21, 0.1), transparent);
+  background-repeat: no-repeat;
+  color: #1c1917;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]),
+[role="switch"]:not(:disabled),
 a[href] {
   cursor: pointer;
 }
@@ -111,18 +24,20 @@ a[href] {
 button,
 a,
 select,
-input {
+input,
+textarea {
   transition-property: color, background-color, border-color, box-shadow, transform, opacity;
   transition-duration: 150ms;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-button:not(:disabled):active {
-  transform: scale(0.98);
+button:not(:disabled):active,
+[role="switch"]:not(:disabled):active {
+  transform: scale(0.985);
 }
 
 *:focus-visible {
-  outline: 2.5px solid var(--brand);
+  outline: 2.5px solid #ea580c;
   outline-offset: 2px;
 }
 
@@ -130,7 +45,7 @@ button:not(:disabled):active {
   position: absolute;
   left: -9999px;
   top: 0;
-  background: var(--brand);
+  background: #ea580c;
   color: #ffffff;
   padding: 10px 16px;
   font-weight: 600;

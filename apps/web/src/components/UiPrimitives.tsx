@@ -4,56 +4,56 @@ import { useEffect } from 'react';
 import { AlertTriangleIcon, XIcon } from './Icons';
 
 const SEVERITY_BADGE_MAP: Record<string, string> = {
-  critical: 'border-rose-300 bg-rose-100 text-rose-900',
-  serious: 'border-orange-300 bg-orange-100 text-orange-900',
-  moderate: 'border-amber-300 bg-amber-100 text-amber-900',
-  minor: 'border-sky-300 bg-sky-100 text-sky-900',
+  critical: 'border-red-200 bg-red-50 text-red-800',
+  serious: 'border-orange-200 bg-orange-50 text-orange-800',
+  moderate: 'border-amber-200 bg-amber-50 text-amber-800',
+  minor: 'border-stone-200 bg-stone-100 text-stone-700',
 };
 
 const SEVERITY_ACTIVE_MAP: Record<string, string> = {
-  critical: 'border-rose-600 bg-rose-600 text-white shadow-sm ring-2 ring-rose-400/50',
-  serious: 'border-orange-600 bg-orange-600 text-white shadow-sm ring-2 ring-orange-400/50',
-  moderate: 'border-amber-600 bg-amber-600 text-white shadow-sm ring-2 ring-amber-400/50',
-  minor: 'border-sky-600 bg-sky-600 text-white shadow-sm ring-2 ring-sky-400/50',
+  critical: 'border-red-600 bg-red-600 text-white shadow-xs',
+  serious: 'border-orange-600 bg-orange-600 text-white shadow-xs',
+  moderate: 'border-amber-500 bg-amber-500 text-stone-950 shadow-xs',
+  minor: 'border-stone-700 bg-stone-700 text-white shadow-xs',
 };
 
 const ENGINE_LABEL_MAP: Record<string, string> = {
-  E1_DOM: 'DOM Engine',
+  E1_DOM: 'DOM Rules',
   E2_STATEFUL_KEYBOARD: 'Keyboard & Focus',
-  E3_SCREEN_READER_NVDA: 'NVDA / Screen Reader',
+  E3_SCREEN_READER_NVDA: 'Screen Reader / NVDA',
   E4_MULTIMODAL_AI: 'Vision AI',
 };
 
 const SCAN_STATUS_MAP: Record<string, { label: string; badge: string; dot: string; pulse?: boolean }> = {
   completed: {
     label: 'Completed',
-    badge: 'border-emerald-300 bg-emerald-100 text-emerald-900',
+    badge: 'border-emerald-200 bg-emerald-50 text-emerald-800',
     dot: 'bg-emerald-600',
   },
   running: {
     label: 'Running',
-    badge: 'border-blue-300 bg-blue-100 text-blue-900',
-    dot: 'bg-blue-600',
+    badge: 'border-orange-200 bg-orange-50 text-orange-800',
+    dot: 'bg-orange-500',
     pulse: true,
   },
   queued: {
     label: 'Queued',
-    badge: 'border-amber-300 bg-amber-100 text-amber-900',
-    dot: 'bg-amber-600',
+    badge: 'border-amber-200 bg-amber-50 text-amber-800',
+    dot: 'bg-amber-500',
     pulse: true,
   },
   failed: {
     label: 'Failed',
-    badge: 'border-rose-300 bg-rose-100 text-rose-900',
-    dot: 'bg-rose-600',
+    badge: 'border-red-200 bg-red-50 text-red-800',
+    dot: 'bg-red-600',
   },
 };
 
 export function getSeverityBadgeClass(severity: string, active = false): string {
   if (active) {
-    return SEVERITY_ACTIVE_MAP[severity] || 'border-slate-700 bg-slate-700 text-white shadow-sm';
+    return SEVERITY_ACTIVE_MAP[severity] || 'border-stone-800 bg-stone-800 text-white shadow-xs';
   }
-  return SEVERITY_BADGE_MAP[severity] || 'border-slate-300 bg-slate-100 text-slate-800';
+  return SEVERITY_BADGE_MAP[severity] || 'border-stone-200 bg-stone-100 text-stone-700';
 }
 
 export function getEngineDisplayName(engine: string): string {
@@ -62,33 +62,66 @@ export function getEngineDisplayName(engine: string): string {
 
 export function getScoreColors(score: number | null): { text: string; ring: string; badge: string; label: string } {
   if (score === null) {
-    return { text: 'text-[var(--text-muted)]', ring: '#94a3b8', badge: 'bg-slate-100 text-slate-700', label: 'Pending' };
+    return { text: 'text-stone-400', ring: '#d6d3d1', badge: 'bg-stone-100 text-stone-600', label: 'Pending' };
   }
   if (score >= 85) {
-    return { text: 'text-emerald-600', ring: '#10b981', badge: 'bg-emerald-100 text-emerald-900', label: 'Compliant' };
+    return { text: 'text-emerald-700', ring: '#16a34a', badge: 'bg-emerald-50 text-emerald-800 border border-emerald-200', label: 'Compliant' };
   }
   if (score >= 65) {
-    return { text: 'text-amber-600', ring: '#f59e0b', badge: 'bg-amber-100 text-amber-900', label: 'Needs Work' };
+    return { text: 'text-amber-700', ring: '#d97706', badge: 'bg-amber-50 text-amber-800 border border-amber-200', label: 'Needs Work' };
   }
-  return { text: 'text-rose-600', ring: '#f43f5e', badge: 'bg-rose-100 text-rose-900', label: 'At Risk' };
+  return { text: 'text-red-700', ring: '#dc2626', badge: 'bg-red-50 text-red-800 border border-red-200', label: 'At Risk' };
+}
+
+export function SwitchToggle({
+  id,
+  checked,
+  onChange,
+  label,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+        checked ? 'bg-orange-600' : 'bg-stone-300'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow-xs transition-transform ${
+          checked ? 'translate-x-4.5' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
 }
 
 export function ScanStatusBadge({ status }: { status: string }) {
   const meta = SCAN_STATUS_MAP[status] || {
     label: status,
-    badge: 'border-slate-300 bg-slate-100 text-slate-800',
-    dot: 'bg-slate-500',
+    badge: 'border-stone-200 bg-stone-100 text-stone-700',
+    dot: 'bg-stone-500',
   };
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badge}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badge}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${meta.dot} ${meta.pulse ? 'animate-pulse' : ''}`} aria-hidden="true" />
       {meta.label}
     </span>
   );
 }
 
-export function ScoreRing({ score, size = 72 }: { score: number; size?: number }) {
-  const strokeWidth = 6.5;
+export function ScoreRing({ score, size = 68 }: { score: number; size?: number }) {
+  const strokeWidth = 6;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, score));
@@ -103,7 +136,7 @@ export function ScoreRing({ score, size = 72 }: { score: number; size?: number }
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--border-card)"
+          stroke="#e7e5e4"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -159,18 +192,18 @@ export function ConfirmDialog({
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-desc"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[var(--border-card)] bg-[var(--bg-card)] p-6 shadow-2xl">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
+      <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-xl">
+        <div className="flex items-start gap-3.5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-red-200">
             <AlertTriangleIcon className="h-5 w-5" />
           </span>
           <div className="flex-1">
-            <h2 id="confirm-dialog-title" className="text-base font-bold text-[var(--text-primary)]">
+            <h2 id="confirm-dialog-title" className="text-base font-semibold text-stone-900">
               {title}
             </h2>
-            <p id="confirm-dialog-desc" className="mt-1 text-sm text-[var(--text-secondary)]">
+            <p id="confirm-dialog-desc" className="mt-1 text-sm leading-relaxed text-stone-600">
               {description}
             </p>
           </div>
@@ -180,7 +213,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-2 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-60"
+            className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60"
           >
             Cancel
           </button>
@@ -188,7 +221,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-60"
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
           >
             {busy ? 'Deleting...' : confirmLabel}
           </button>
@@ -226,20 +259,20 @@ export function ImageLightbox({
       aria-modal="true"
       aria-label={alt}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/75 p-4 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-stone-700 bg-stone-900 shadow-2xl"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3 text-slate-100">
-          <p className="truncate text-sm font-semibold">{caption || alt}</p>
+        <div className="flex items-center justify-between gap-3 border-b border-stone-800 px-4 py-3 text-stone-100">
+          <p className="truncate text-sm font-medium">{caption || alt}</p>
           <div className="flex items-center gap-2">
             <a
               href={src}
               target="_blank"
               rel="noreferrer"
-              className="rounded-lg border border-slate-700 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              className="rounded-lg border border-stone-700 px-3 py-1 text-xs font-medium text-stone-200 hover:bg-stone-800"
             >
               Open Raw Image
             </a>
@@ -247,14 +280,14 @@ export function ImageLightbox({
               type="button"
               onClick={onClose}
               aria-label="Close image viewer"
-              className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+              className="rounded-lg border border-stone-700 p-1.5 text-stone-300 hover:bg-stone-800 hover:text-white"
             >
               <XIcon className="h-4 w-4" />
             </button>
           </div>
         </div>
-        <div className="flex-1 overflow-auto bg-slate-950 p-4 text-center">
-          <img src={src} alt={alt} className="mx-auto max-h-[78vh] w-auto rounded-lg border border-slate-800 object-contain" />
+        <div className="flex-1 overflow-auto bg-stone-950 p-4 text-center">
+          <img src={src} alt={alt} className="mx-auto max-h-[78vh] w-auto rounded-lg border border-stone-800 object-contain" />
         </div>
       </div>
     </div>
