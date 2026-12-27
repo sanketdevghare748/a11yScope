@@ -7,6 +7,12 @@ import { WCAG_22_AA_CATALOG, type WcagPrinciple } from '@a11yscope/shared';
 import LiveAuthModal from '../components/LiveAuthModal';
 import { getApiUrl } from '../lib/api-url';
 import {
+  INLINE_AUTH_STORAGE_KEY,
+  SESSION_RESET_EVENT,
+  ensureSession,
+  sessionFetch,
+} from '../lib/session-client';
+import {
   ChevronDownIcon,
   GlobeIcon,
   KeyIcon,
@@ -196,9 +202,10 @@ export default function DashboardPage() {
   async function loadDashboardData() {
     const api = getApiUrl();
     try {
+      await ensureSession();
       const [scansRes, authRes, healthRes] = await Promise.all([
-        fetch(`${api}/api/scans`),
-        fetch(`${api}/api/auth-profiles`),
+        sessionFetch('/api/scans'),
+        sessionFetch('/api/auth-profiles'),
         fetch(`${api}/health`),
       ]);
       if (!scansRes.ok) {
@@ -220,11 +227,46 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
+    try {
+      const savedDraft = window.sessionStorage.getItem(INLINE_AUTH_STORAGE_KEY);
+      if (savedDraft) setInlineStorageStateJson(savedDraft);
+    } catch {
+      // Ignore storage errors
+    }
+
+    const onSessionReset = (ev: Event) => {
+      const reason = (ev as CustomEvent<{ reason?: string }>).detail?.reason;
+      setScans([]);
+      setAuthProfiles([]);
+      setSelectedAuthProfileId('');
+      setInlineStorageStateJson('');
+      setFormLoginUrl('');
+      setFormUsername('');
+      setFormPassword('');
+      setFormPostLoginPattern('');
+      setFormProfileName('');
+      setFormRoleLabel('');
+      setNewProfileName('');
+      setNewProfileRole('');
+      setShowNewProfileForm(false);
+      pushToast(
+        reason === 'expired' ? 'warning' : 'info',
+        reason === 'expired' ? 'Session Expired' : 'Session Wiped',
+        reason === 'expired'
+          ? 'Your previous session expired; old reports, credentials, and Playwright JSON were cleared.'
+          : 'Ended private session and permanently removed all reports, credentials, and Playwright JSON.',
+      );
+    };
+
+    window.addEventListener(SESSION_RESET_EVENT, onSessionReset);
     void loadDashboardData();
     const timer = setInterval(() => {
       void loadDashboardData();
     }, 4000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(SESSION_RESET_EVENT, onSessionReset);
+    };
   }, []);
 
   const kpis = useMemo(() => {
@@ -313,7 +355,7 @@ export default function DashboardPage() {
     setJsonAuthErrors({});
 
     try {
-      const res = await fetch(`${getApiUrl()}/api/auth-profiles`, {
+      const res = await sessionFetch('/api/auth-profiles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -328,6 +370,11 @@ export default function DashboardPage() {
         const created = (await res.json()) as AuthProfileSummary;
         setSelectedAuthProfileId(created.id);
         setInlineStorageStateJson('');
+        try {
+          window.sessionStorage.removeItem(INLINE_AUTH_STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
         setNewProfileName('');
         setNewProfileRole('');
         setShowNewProfileForm(false);
@@ -356,7 +403,7 @@ export default function DashboardPage() {
 
     try {
       const parsedName = formProfileName.trim() || new URL(formLoginUrl.trim()).hostname;
-      const res = await fetch(`${getApiUrl()}/api/auth-profiles`, {
+      const res = await sessionFetch('/api/auth-profiles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -389,7 +436,7 @@ export default function DashboardPage() {
 
   async function handleDeleteAuthProfile(profileId: string) {
     try {
-      const res = await fetch(`${getApiUrl()}/api/auth-profiles/${profileId}`, { method: 'DELETE' });
+      const res = await sessionFetch(`/api/auth-profiles/${profileId}`, { method: 'DELETE' });
       if (res.ok) {
         setAuthProfiles((prev) => prev.filter((p) => p.id !== profileId));
         if (selectedAuthProfileId === profileId) {
@@ -408,7 +455,7 @@ export default function DashboardPage() {
     if (!deleteTarget) return;
     setDeletingScan(true);
     try {
-      const res = await fetch(`${getApiUrl()}/api/scans/${deleteTarget.id}`, { method: 'DELETE' });
+      const res = await sessionFetch(`/api/scans/${deleteTarget.id}`, { method: 'DELETE' });
       if (res.ok) {
         setScans((prev) => prev.filter((s) => s.id !== deleteTarget.id));
         pushToast('success', 'Audit Deleted', `Removed audit report for ${deleteTarget.targetUrl}.`);
@@ -461,7 +508,7 @@ export default function DashboardPage() {
       : 8;
 
     try {
-      const res = await fetch(`${getApiUrl()}/api/scans`, {
+      const res = await sessionFetch('/api/scans', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -999,6 +1046,7 @@ export default function DashboardPage() {
                       'Live Login: sign in manually inside a streamed browser for Okta, Google, or OTP',
                       'Form Auto-Login: encrypts credentials with AES-256-GCM for staging portals',
                       'JSON Session: paste Playwright storageState JSON for quick reuse',
+                      'Tab-Isolated & Auto-Purged: all saved creds and JSON delete when your session ends or expires',
                     ]}
                   />
                 </div>
@@ -1238,7 +1286,14 @@ export default function DashboardPage() {
                       aria-describedby={jsonAuthErrors.storageState ? 'storage-state-error' : undefined}
                       value={inlineStorageStateJson}
                       onChange={(e) => {
-                        setInlineStorageStateJson(e.target.value);
+                        const val = e.target.value;
+                        setInlineStorageStateJson(val);
+                        try {
+                          if (val.trim()) window.sessionStorage.setItem(INLINE_AUTH_STORAGE_KEY, val);
+                          else window.sessionStorage.removeItem(INLINE_AUTH_STORAGE_KEY);
+                        } catch {
+                          // Ignore storage errors
+                        }
                         if (jsonAuthErrors.storageState) {
                           setJsonAuthErrors((prev) => ({ ...prev, storageState: undefined }));
                         }

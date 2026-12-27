@@ -6,6 +6,12 @@ import Link from 'next/link';
 import type { GuidedChecklistItem, ScanProgressLogEntry, ScanReport } from '@a11yscope/shared';
 import { getApiUrl } from '../../../lib/api-url';
 import {
+  SESSION_RESET_EVENT,
+  ensureSession,
+  sessionFetch,
+  withSessionQuery,
+} from '../../../lib/session-client';
+import {
   CheckIcon,
   CopyIcon,
   DownloadIcon,
@@ -82,6 +88,7 @@ export default function ScanReportPage() {
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [copiedLogs, setCopiedLogs] = useState(false);
 
   function pushToast(variant: FeedbackVariant, title: string, message: string) {
@@ -101,7 +108,9 @@ export default function ScanReportPage() {
 
   async function fetchScan() {
     try {
-      const res = await fetch(`${getApiUrl()}/api/scans/${params.id}`);
+      const sess = await ensureSession();
+      setSessionToken(sess.token);
+      const res = await sessionFetch(`/api/scans/${params.id}`);
       if (res.ok) {
         setLoadError(null);
         const data = (await res.json()) as ScanApiRecord;
@@ -114,13 +123,26 @@ export default function ScanReportPage() {
         setNotesDraft((prev) => ({ ...initialNotes, ...prev }));
         return data;
       }
-      setLoadError(res.status === 404 ? 'This audit report no longer exists or was removed.' : `Failed to load report (HTTP ${res.status}).`);
+      setLoadError(
+        res.status === 404
+          ? 'This audit report does not belong to your current tab session, has expired, or was deleted.'
+          : `Failed to load report (HTTP ${res.status}).`,
+      );
       return null;
     } catch {
       setLoadError('Unable to reach the AccessFlow API server. Please verify the service is running.');
       return null;
     }
   }
+
+  useEffect(() => {
+    const onSessionReset = () => {
+      setScan(null);
+      setLoadError('Your session ended or expired. Reports, screenshots, and credentials for that session were removed.');
+    };
+    window.addEventListener(SESSION_RESET_EVENT, onSessionReset);
+    return () => window.removeEventListener(SESSION_RESET_EVENT, onSessionReset);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -155,7 +177,7 @@ export default function ScanReportPage() {
   async function handleContinueScan(urls?: string[], batchSize = 5) {
     setContinuingBatch(true);
     try {
-      const res = await fetch(`${getApiUrl()}/api/scans/${params.id}/continue`, {
+      const res = await sessionFetch(`/api/scans/${params.id}/continue`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ urls, batchSize }),
@@ -186,7 +208,7 @@ export default function ScanReportPage() {
   async function handleDeleteReport() {
     setDeleting(true);
     try {
-      const res = await fetch(`${getApiUrl()}/api/scans/${params.id}`, { method: 'DELETE' });
+      const res = await sessionFetch(`/api/scans/${params.id}`, { method: 'DELETE' });
       if (res.ok) {
         router.push('/');
       } else {
@@ -204,7 +226,7 @@ export default function ScanReportPage() {
   async function updateIssueReview(clusterId: string, reviewStatus: 'open' | 'confirmed' | 'dismissed') {
     setUpdatingClusterId(clusterId);
     try {
-      const res = await fetch(`${getApiUrl()}/api/scans/${params.id}/issues/${clusterId}`, {
+      const res = await sessionFetch(`/api/scans/${params.id}/issues/${clusterId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reviewStatus }),
@@ -234,7 +256,7 @@ export default function ScanReportPage() {
   ) {
     setSavingCriterion(criterionId);
     try {
-      const res = await fetch(`${getApiUrl()}/api/scans/${params.id}/checklist/${criterionId}`, {
+      const res = await sessionFetch(`/api/scans/${params.id}/checklist/${criterionId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -443,14 +465,14 @@ export default function ScanReportPage() {
             {report && (
               <>
                 <a
-                  href={`${apiBase}/api/scans/${scan.id}/pdf`}
+                  href={withSessionQuery(`${apiBase}/api/scans/${scan.id}/pdf`, sessionToken)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 hover:border-orange-300 hover:bg-amber-50 hover:text-orange-800"
                 >
                   <DownloadIcon className="h-3.5 w-3.5" />
                   PDF Report
                 </a>
                 <a
-                  href={`${apiBase}/api/scans/${scan.id}/vpat`}
+                  href={withSessionQuery(`${apiBase}/api/scans/${scan.id}/vpat`, sessionToken)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:from-orange-700 hover:to-amber-600"
                 >
                   <DownloadIcon className="h-3.5 w-3.5" />
@@ -748,7 +770,7 @@ export default function ScanReportPage() {
               ) : (
                 filteredIssues.map((issue) => {
                   const screenshotUrl = issue.screenshotPath
-                    ? `${apiBase}/api/artifacts/${issue.screenshotPath}`
+                    ? withSessionQuery(`${apiBase}/api/artifacts/${issue.screenshotPath}`, sessionToken)
                     : null;
                   const isConfirmed = issue.reviewStatus === 'confirmed';
                   const isDismissed = issue.reviewStatus === 'dismissed';
@@ -1071,7 +1093,7 @@ export default function ScanReportPage() {
                       type="button"
                       onClick={() =>
                         setLightbox({
-                          src: `${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`,
+                          src: withSessionQuery(`${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`, sessionToken),
                           alt: `Numbered keyboard tab order overlay for ${activePage.url}`,
                           caption: `Tab Order Overlay — ${activePage.url}`,
                         })
@@ -1082,12 +1104,12 @@ export default function ScanReportPage() {
                     </button>
                   </div>
                   <img
-                    src={`${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`}
+                    src={withSessionQuery(`${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`, sessionToken)}
                     alt={`Numbered keyboard tab order overlay for ${activePage.url}`}
                     className="mt-3 max-w-full cursor-pointer rounded-xl border border-stone-200"
                     onClick={() =>
                       setLightbox({
-                        src: `${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`,
+                        src: withSessionQuery(`${apiBase}/api/artifacts/${activePage.tabOrderOverlayPath}`, sessionToken),
                         alt: `Numbered keyboard tab order overlay for ${activePage.url}`,
                         caption: `Tab Order Overlay — ${activePage.url}`,
                       })

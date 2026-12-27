@@ -2,6 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getApiUrl } from '../lib/api-url';
+import {
+  SESSION_RESET_EVENT,
+  ensureSession,
+  sessionFetch,
+  withSessionQuery,
+} from '../lib/session-client';
 import { GlobeIcon, LockIcon, ShieldCheckIcon, XIcon } from './Icons';
 import { AlertBanner, FieldError, validateHttpUrl } from './UiPrimitives';
 
@@ -38,37 +44,56 @@ export default function LiveAuthModal({ isOpen, defaultUrl, onClose, onCaptured 
   }, [isOpen, defaultUrl, loginUrl, sessionId]);
 
   useEffect(() => {
-    if (!sessionId) return;
-    const wsBase = getApiUrl().replace(/^http/, 'ws');
-    const ws = new WebSocket(`${wsBase}/ws/live-auth/${sessionId}`);
-    wsRef.current = ws;
-
-    ws.onopen = () => setStreamConnected(true);
-    ws.onclose = () => setStreamConnected(false);
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data) as { type: string; data?: string; url?: string; message?: string };
-        if (msg.type === 'frame' && msg.data) {
-          setFrameSrc(`data:image/jpeg;base64,${msg.data}`);
-          if (msg.url) setCurrentUrl(msg.url);
-        } else if (msg.type === 'error') {
-          setErrorMsg(msg.message || 'Live browser stream error');
-        }
-      } catch {
-        // Ignore malformed messages
-      }
+    const onReset = () => {
+      setSessionId(null);
+      setFrameSrc(null);
+      setErrorMsg(null);
+      setUrlError(null);
+      setStreamConnected(false);
     };
+    window.addEventListener(SESSION_RESET_EVENT, onReset);
+    return () => window.removeEventListener(SESSION_RESET_EVENT, onReset);
+  }, []);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let cancelled = false;
+    let ws: WebSocket | null = null;
+
+    void ensureSession().then((sess) => {
+      if (cancelled) return;
+      const wsBase = getApiUrl().replace(/^http/, 'ws');
+      ws = new WebSocket(withSessionQuery(`${wsBase}/ws/live-auth/${sessionId}`, sess.token));
+      wsRef.current = ws;
+
+      ws.onopen = () => setStreamConnected(true);
+      ws.onclose = () => setStreamConnected(false);
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data) as { type: string; data?: string; url?: string; message?: string };
+          if (msg.type === 'frame' && msg.data) {
+            setFrameSrc(`data:image/jpeg;base64,${msg.data}`);
+            if (msg.url) setCurrentUrl(msg.url);
+          } else if (msg.type === 'error') {
+            setErrorMsg(msg.message || 'Live browser stream error');
+          }
+        } catch {
+          // Ignore malformed messages
+        }
+      };
+    });
 
     return () => {
+      cancelled = true;
       setStreamConnected(false);
-      ws.close();
+      ws?.close();
       wsRef.current = null;
     };
   }, [sessionId]);
 
   async function handleClose() {
     if (sessionId) {
-      await fetch(`${getApiUrl()}/api/live-auth/sessions/${sessionId}`, { method: 'DELETE' }).catch(() => {});
+      await sessionFetch(`/api/live-auth/sessions/${sessionId}`, { method: 'DELETE' }).catch(() => {});
     }
     setSessionId(null);
     setFrameSrc(null);
@@ -101,7 +126,7 @@ export default function LiveAuthModal({ isOpen, defaultUrl, onClose, onCaptured 
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`${getApiUrl()}/api/live-auth/sessions`, {
+      const res = await sessionFetch('/api/live-auth/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -129,7 +154,7 @@ export default function LiveAuthModal({ isOpen, defaultUrl, onClose, onCaptured 
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`${getApiUrl()}/api/live-auth/sessions/${sessionId}/capture`, {
+      const res = await sessionFetch(`/api/live-auth/sessions/${sessionId}/capture`, {
         method: 'POST',
       });
       if (!res.ok) {

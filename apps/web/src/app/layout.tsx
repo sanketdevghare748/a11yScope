@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ShieldCheckIcon } from '../components/Icons';
+import SessionControls from '../components/SessionControls';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -48,11 +49,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </nav>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="hidden items-center gap-2 rounded-full border border-amber-200 bg-amber-50/90 px-3 py-1 text-xs font-medium text-amber-900 sm:flex">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <div className="hidden items-center gap-2 rounded-full border border-amber-200 bg-amber-50/90 px-3 py-1 text-xs font-medium text-amber-900 lg:flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-orange-500" aria-hidden="true" />
                 WCAG 2.2 AA · Virtual SR &amp; NVDA
               </div>
+              <SessionControls />
             </div>
           </div>
         </header>

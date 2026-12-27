@@ -10,6 +10,7 @@ import type {
   ScanRequestConfig,
 } from '@a11yscope/shared';
 import { redisConnection, scanQueue } from './queue.js';
+import { CLOSING_GRACE_MS, computeExpiryDate, getSessionTtlMs } from './session.js';
 
 const liveLogsMap = new Map<string, ScanProgressLogEntry[]>();
 
@@ -42,6 +43,8 @@ export interface AuthProfileInput {
 
 export interface AuthProfileRecord {
   id: string;
+  sessionId?: string;
+  sessionExpiresAt?: string | null;
   name: string;
   roleLabel: string;
   authMode: string;
@@ -52,6 +55,8 @@ export interface AuthProfileRecord {
 
 export interface ScanSummaryRecord {
   id: string;
+  sessionId?: string;
+  sessionExpiresAt?: string | null;
   status: string;
   targetUrl: string;
   score: number | null;
@@ -72,33 +77,42 @@ export interface ScanDetailRecord extends ScanSummaryRecord {
 }
 
 export interface ScanStore {
-  listAuthProfiles(): Promise<Array<Pick<AuthProfileRecord, 'id' | 'name' | 'roleLabel' | 'authMode' | 'expiresAt'>>>;
-  createAuthProfile(input: AuthProfileInput): Promise<AuthProfileRecord>;
-  getAuthProfile(id: string): Promise<AuthProfileRecord | null>;
-  deleteAuthProfile(id: string): Promise<boolean>;
-  listScans(): Promise<ScanSummaryRecord[]>;
+  listAuthProfiles(sessionId: string): Promise<Array<Pick<AuthProfileRecord, 'id' | 'name' | 'roleLabel' | 'authMode' | 'expiresAt'>>>;
+  createAuthProfile(sessionId: string, input: AuthProfileInput): Promise<AuthProfileRecord>;
+  getAuthProfile(id: string, sessionId: string): Promise<AuthProfileRecord | null>;
+  deleteAuthProfile(id: string, sessionId: string): Promise<boolean>;
+  listScans(sessionId: string): Promise<ScanSummaryRecord[]>;
   createAndEnqueueScan(
+    sessionId: string,
     targetUrl: string,
     config: ScanRequestConfig,
     authProfileId?: string,
   ): Promise<{ scanId: string; status: string }>;
-  getScan(id: string): Promise<ScanDetailRecord | null>;
-  deleteScan(id: string): Promise<boolean>;
+  getScan(id: string, sessionId: string): Promise<ScanDetailRecord | null>;
+  scanBelongsToSession(id: string, sessionId: string): Promise<boolean>;
+  deleteScan(id: string, sessionId: string): Promise<boolean>;
   updateChecklist(
     scanId: string,
+    sessionId: string,
     criterionId: string,
     status: 'pending' | 'pass' | 'fail' | 'not_applicable',
     reviewerNotes?: string,
   ): Promise<GuidedChecklistItem | null>;
   updateIssueReview(
     scanId: string,
+    sessionId: string,
     clusterId: string,
     reviewStatus: 'open' | 'confirmed' | 'dismissed',
   ): Promise<{ score: number; reviewStatus: string } | null>;
   continueScan(
     scanId: string,
+    sessionId: string,
     options: { urls?: string[]; batchSize?: number },
   ): Promise<{ scanId: string; status: string; batchUrls: string[] } | null>;
+  touchSession(sessionId: string, ttlMs?: number): Promise<void>;
+  markSessionClosing(sessionId: string, graceMs?: number): Promise<void>;
+  purgeSession(sessionId: string): Promise<{ deletedScans: number; deletedProfiles: number }>;
+  purgeExpiredSessions(): Promise<{ deletedScans: number; deletedProfiles: number }>;
 }
 
 function selectNextBatchUrls(
@@ -168,8 +182,13 @@ export class PrismaScanStore implements ScanStore {
     return project;
   }
 
-  async listAuthProfiles() {
+  async listAuthProfiles(sessionId: string) {
+    const now = new Date();
     const rows = await this.prisma.authProfile.findMany({
+      where: {
+        sessionId,
+        sessionExpiresAt: { gt: now },
+      },
       orderBy: { createdAt: 'desc' },
       select: { id: true, name: true, roleLabel: true, authMode: true, loginConfigJson: true },
     });
@@ -182,13 +201,15 @@ export class PrismaScanStore implements ScanStore {
     }));
   }
 
-  async createAuthProfile(input: AuthProfileInput): Promise<AuthProfileRecord> {
+  async createAuthProfile(sessionId: string, input: AuthProfileInput): Promise<AuthProfileRecord> {
     const project = input.projectId
       ? await this.prisma.project.findUniqueOrThrow({ where: { id: input.projectId } })
       : await this.ensureDefaultProject(input.targetUrl);
 
-    return this.prisma.authProfile.create({
+    const created = await this.prisma.authProfile.create({
       data: {
+        sessionId,
+        sessionExpiresAt: computeExpiryDate(),
         name: input.name,
         roleLabel: input.roleLabel || 'Authenticated User',
         authMode: input.authMode,
@@ -197,19 +218,38 @@ export class PrismaScanStore implements ScanStore {
         projectId: project.id,
       },
     });
+    return {
+      ...created,
+      sessionExpiresAt: created.sessionExpiresAt?.toISOString() || null,
+    };
   }
 
-  async getAuthProfile(id: string): Promise<AuthProfileRecord | null> {
-    return this.prisma.authProfile.findUnique({ where: { id } });
+  async getAuthProfile(id: string, sessionId: string): Promise<AuthProfileRecord | null> {
+    const now = new Date();
+    const found = await this.prisma.authProfile.findFirst({
+      where: { id, sessionId, sessionExpiresAt: { gt: now } },
+    });
+    if (!found) return null;
+    return {
+      ...found,
+      sessionExpiresAt: found.sessionExpiresAt?.toISOString() || null,
+    };
   }
 
-  async deleteAuthProfile(id: string): Promise<boolean> {
-    await this.prisma.authProfile.delete({ where: { id } });
-    return true;
+  async deleteAuthProfile(id: string, sessionId: string): Promise<boolean> {
+    const res = await this.prisma.authProfile.deleteMany({
+      where: { id, sessionId },
+    });
+    return res.count > 0;
   }
 
-  async listScans(): Promise<ScanSummaryRecord[]> {
+  async listScans(sessionId: string): Promise<ScanSummaryRecord[]> {
+    const now = new Date();
     return this.prisma.scanRun.findMany({
+      where: {
+        sessionId,
+        sessionExpiresAt: { gt: now },
+      },
       orderBy: { startedAt: 'desc' },
       take: Math.max(50, getMaxStoredScans()),
       select: {
@@ -227,16 +267,33 @@ export class PrismaScanStore implements ScanStore {
     });
   }
 
-  async createAndEnqueueScan(targetUrl: string, config: ScanRequestConfig, authProfileId?: string) {
+  async createAndEnqueueScan(
+    sessionId: string,
+    targetUrl: string,
+    config: ScanRequestConfig,
+    authProfileId?: string,
+  ) {
+    await this.purgeExpiredSessions();
+    const now = new Date();
     const maxScans = getMaxStoredScans();
-    const currentCount = await this.prisma.scanRun.count();
-    if (currentCount >= maxScans) {
-      throw new ScanCapacityError(currentCount, maxScans);
+    const sessionCount = await this.prisma.scanRun.count({
+      where: { sessionId, sessionExpiresAt: { gt: now } },
+    });
+    if (sessionCount >= maxScans) {
+      throw new ScanCapacityError(sessionCount, maxScans);
+    }
+
+    const totalActiveCount = await this.prisma.scanRun.count();
+    const globalLimit = Math.max(maxScans * 5, 100);
+    if (totalActiveCount >= globalLimit) {
+      throw new ScanCapacityError(totalActiveCount, globalLimit);
     }
 
     const project = await this.ensureDefaultProject(targetUrl);
     const scanRun = await this.prisma.scanRun.create({
       data: {
+        sessionId,
+        sessionExpiresAt: computeExpiryDate(),
         status: 'queued',
         targetUrl,
         projectId: project.id,
@@ -248,9 +305,10 @@ export class PrismaScanStore implements ScanStore {
     return { scanId: scanRun.id, status: scanRun.status };
   }
 
-  async getScan(id: string): Promise<ScanDetailRecord | null> {
-    const scan = await this.prisma.scanRun.findUnique({
-      where: { id },
+  async getScan(id: string, sessionId: string): Promise<ScanDetailRecord | null> {
+    const now = new Date();
+    const scan = await this.prisma.scanRun.findFirst({
+      where: { id, sessionId, sessionExpiresAt: { gt: now } },
       include: {
         guidedChecklist: { orderBy: { criterionId: 'asc' } },
         authProfile: { select: { name: true, roleLabel: true } },
@@ -287,6 +345,7 @@ export class PrismaScanStore implements ScanStore {
 
     return {
       ...scan,
+      sessionExpiresAt: scan.sessionExpiresAt?.toISOString() || null,
       configJson: scan.configJson as unknown as ScanRequestConfig | null,
       reportJson,
       guidedChecklist: syncedChecklist,
@@ -294,12 +353,18 @@ export class PrismaScanStore implements ScanStore {
     };
   }
 
-  async deleteScan(id: string): Promise<boolean> {
-    try {
-      await this.prisma.scanRun.delete({ where: { id } });
-    } catch {
-      return false;
-    }
+  async scanBelongsToSession(id: string, sessionId: string): Promise<boolean> {
+    const now = new Date();
+    const match = await this.prisma.scanRun.findFirst({
+      where: { id, sessionId, sessionExpiresAt: { gt: now } },
+      select: { id: true },
+    });
+    return Boolean(match);
+  }
+
+  async deleteScan(id: string, sessionId: string): Promise<boolean> {
+    const res = await this.prisma.scanRun.deleteMany({ where: { id, sessionId } });
+    if (res.count === 0) return false;
     await removeScanArtifacts(this.artifactsDir, id);
     await redisConnection.del(`scan:logs:${id}`).catch(() => {});
     return true;
@@ -307,10 +372,14 @@ export class PrismaScanStore implements ScanStore {
 
   async updateChecklist(
     scanId: string,
+    sessionId: string,
     criterionId: string,
     status: 'pending' | 'pass' | 'fail' | 'not_applicable',
     reviewerNotes?: string,
   ): Promise<GuidedChecklistItem | null> {
+    const owned = await this.scanBelongsToSession(scanId, sessionId);
+    if (!owned) return null;
+
     const updated = await this.prisma.guidedChecklistEntry.update({
       where: { scanRunId_criterionId: { scanRunId: scanId, criterionId } },
       data: { status, reviewerNotes },
@@ -328,10 +397,14 @@ export class PrismaScanStore implements ScanStore {
 
   async updateIssueReview(
     scanId: string,
+    sessionId: string,
     clusterId: string,
     reviewStatus: 'open' | 'confirmed' | 'dismissed',
   ) {
-    const scan = await this.prisma.scanRun.findUnique({ where: { id: scanId } });
+    const now = new Date();
+    const scan = await this.prisma.scanRun.findFirst({
+      where: { id: scanId, sessionId, sessionExpiresAt: { gt: now } },
+    });
     if (!scan || !scan.reportJson) return null;
     const report = scan.reportJson as unknown as ScanReport;
     const cluster = report.clusteredIssues.find((c) => c.clusterId === clusterId);
@@ -346,8 +419,11 @@ export class PrismaScanStore implements ScanStore {
     return { score: report.score, reviewStatus };
   }
 
-  async continueScan(scanId: string, options: { urls?: string[]; batchSize?: number }) {
-    const scan = await this.prisma.scanRun.findUnique({ where: { id: scanId } });
+  async continueScan(scanId: string, sessionId: string, options: { urls?: string[]; batchSize?: number }) {
+    const now = new Date();
+    const scan = await this.prisma.scanRun.findFirst({
+      where: { id: scanId, sessionId, sessionExpiresAt: { gt: now } },
+    });
     if (!scan || !scan.reportJson) return null;
     const existingReport = scan.reportJson as unknown as ScanReport;
     const baseConfig = scan.configJson as unknown as ScanRequestConfig;
@@ -360,7 +436,10 @@ export class PrismaScanStore implements ScanStore {
       return { scanId, status: 'completed', batchUrls: [] };
     }
 
-    await this.prisma.scanRun.update({ where: { id: scanId }, data: { status: 'running' } });
+    await this.prisma.scanRun.update({
+      where: { id: scanId },
+      data: { status: 'running', sessionExpiresAt: computeExpiryDate() },
+    });
     await scanQueue.add('continue-scan', {
       scanRunId: scanId,
       config: { ...baseConfig, explicitUrls: nextBatch, excludeUrls: alreadyScanned },
@@ -369,6 +448,95 @@ export class PrismaScanStore implements ScanStore {
 
     return { scanId, status: 'running', batchUrls: nextBatch };
   }
+
+  async touchSession(sessionId: string, ttlMs = getSessionTtlMs()): Promise<void> {
+    const nextExpiry = computeExpiryDate(ttlMs);
+    await Promise.all([
+      this.prisma.scanRun.updateMany({
+        where: { sessionId },
+        data: { sessionExpiresAt: nextExpiry },
+      }),
+      this.prisma.authProfile.updateMany({
+        where: { sessionId },
+        data: { sessionExpiresAt: nextExpiry },
+      }),
+    ]);
+  }
+
+  async markSessionClosing(sessionId: string, graceMs = CLOSING_GRACE_MS): Promise<void> {
+    const cutoff = computeExpiryDate(graceMs);
+    await Promise.all([
+      this.prisma.scanRun.updateMany({
+        where: { sessionId, OR: [{ sessionExpiresAt: null }, { sessionExpiresAt: { gt: cutoff } }] },
+        data: { sessionExpiresAt: cutoff },
+      }),
+      this.prisma.authProfile.updateMany({
+        where: { sessionId, OR: [{ sessionExpiresAt: null }, { sessionExpiresAt: { gt: cutoff } }] },
+        data: { sessionExpiresAt: cutoff },
+      }),
+    ]);
+  }
+
+  async purgeSession(sessionId: string): Promise<{ deletedScans: number; deletedProfiles: number }> {
+    const scans = await this.prisma.scanRun.findMany({
+      where: { sessionId },
+      select: { id: true },
+    });
+    const scanIds = scans.map((s) => s.id);
+    const [deletedScansRes, deletedProfilesRes] = await Promise.all([
+      this.prisma.scanRun.deleteMany({ where: { sessionId } }),
+      this.prisma.authProfile.deleteMany({ where: { sessionId } }),
+    ]);
+    await Promise.all(
+      scanIds.map(async (id) => {
+        await removeScanArtifacts(this.artifactsDir, id);
+        await redisConnection.del(`scan:logs:${id}`).catch(() => {});
+      }),
+    );
+    return {
+      deletedScans: deletedScansRes.count,
+      deletedProfiles: deletedProfilesRes.count,
+    };
+  }
+
+  async purgeExpiredSessions(): Promise<{ deletedScans: number; deletedProfiles: number }> {
+    const now = new Date();
+    const expiredScans = await this.prisma.scanRun.findMany({
+      where: {
+        OR: [{ sessionExpiresAt: { lte: now } }, { sessionExpiresAt: null }],
+      },
+      select: { id: true },
+    });
+    const expiredIds = expiredScans.map((s) => s.id);
+
+    const [deletedScansRes, deletedProfilesRes] = await Promise.all([
+      expiredIds.length > 0
+        ? this.prisma.scanRun.deleteMany({ where: { id: { in: expiredIds } } })
+        : Promise.resolve({ count: 0 }),
+      this.prisma.authProfile.deleteMany({
+        where: {
+          OR: [{ sessionExpiresAt: { lte: now } }, { sessionExpiresAt: null }],
+        },
+      }),
+    ]);
+
+    await Promise.all(
+      expiredIds.map(async (id) => {
+        await removeScanArtifacts(this.artifactsDir, id);
+        await redisConnection.del(`scan:logs:${id}`).catch(() => {});
+      }),
+    );
+
+    return {
+      deletedScans: deletedScansRes.count,
+      deletedProfiles: deletedProfilesRes.count,
+    };
+  }
+}
+
+function isLocalRecordActive(sessionExpiresAt?: string | null): boolean {
+  if (!sessionExpiresAt) return false;
+  return new Date(sessionExpiresAt).getTime() > Date.now();
 }
 
 /**
@@ -400,21 +568,25 @@ export class LocalJsonScanStore implements ScanStore {
     await fs.writeFile(this.dbFile, JSON.stringify(data, null, 2), 'utf8');
   }
 
-  async listAuthProfiles() {
+  async listAuthProfiles(sessionId: string) {
     const db = await this.readDb();
-    return db.authProfiles.map(({ id, name, roleLabel, authMode, loginConfigJson }) => ({
-      id,
-      name,
-      roleLabel,
-      authMode,
-      expiresAt: ((loginConfigJson as Record<string, unknown> | undefined)?.expiresAt as string | undefined) || null,
-    }));
+    return db.authProfiles
+      .filter((p) => p.sessionId === sessionId && isLocalRecordActive(p.sessionExpiresAt))
+      .map(({ id, name, roleLabel, authMode, loginConfigJson }) => ({
+        id,
+        name,
+        roleLabel,
+        authMode,
+        expiresAt: ((loginConfigJson as Record<string, unknown> | undefined)?.expiresAt as string | undefined) || null,
+      }));
   }
 
-  async createAuthProfile(input: AuthProfileInput): Promise<AuthProfileRecord> {
+  async createAuthProfile(sessionId: string, input: AuthProfileInput): Promise<AuthProfileRecord> {
     const db = await this.readDb();
     const record: AuthProfileRecord = {
       id: `auth_${crypto.randomBytes(6).toString('hex')}`,
+      sessionId,
+      sessionExpiresAt: computeExpiryDate().toISOString(),
       name: input.name,
       roleLabel: input.roleLabel || 'Authenticated User',
       authMode: input.authMode,
@@ -426,39 +598,55 @@ export class LocalJsonScanStore implements ScanStore {
     return record;
   }
 
-  async getAuthProfile(id: string): Promise<AuthProfileRecord | null> {
+  async getAuthProfile(id: string, sessionId: string): Promise<AuthProfileRecord | null> {
     const db = await this.readDb();
-    return db.authProfiles.find((p) => p.id === id) || null;
+    return (
+      db.authProfiles.find(
+        (p) => p.id === id && p.sessionId === sessionId && isLocalRecordActive(p.sessionExpiresAt),
+      ) || null
+    );
   }
 
-  async deleteAuthProfile(id: string): Promise<boolean> {
+  async deleteAuthProfile(id: string, sessionId: string): Promise<boolean> {
     const db = await this.readDb();
     const before = db.authProfiles.length;
-    db.authProfiles = db.authProfiles.filter((p) => p.id !== id);
+    db.authProfiles = db.authProfiles.filter((p) => !(p.id === id && p.sessionId === sessionId));
     if (db.authProfiles.length === before) return false;
     await this.writeDb(db);
     return true;
   }
 
-  async listScans(): Promise<ScanSummaryRecord[]> {
+  async listScans(sessionId: string): Promise<ScanSummaryRecord[]> {
     const db = await this.readDb();
     return db.scans
+      .filter((s) => s.sessionId === sessionId && isLocalRecordActive(s.sessionExpiresAt))
       .slice()
       .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))
       .slice(0, Math.max(50, getMaxStoredScans()))
       .map(({ reportJson: _r, guidedChecklist: _g, ...summary }) => summary);
   }
 
-  async createAndEnqueueScan(targetUrl: string, config: ScanRequestConfig) {
+  async createAndEnqueueScan(sessionId: string, targetUrl: string, config: ScanRequestConfig) {
+    await this.purgeExpiredSessions();
     const db = await this.readDb();
     const maxScans = getMaxStoredScans();
-    if (db.scans.length >= maxScans) {
-      throw new ScanCapacityError(db.scans.length, maxScans);
+    const sessionCount = db.scans.filter(
+      (s) => s.sessionId === sessionId && isLocalRecordActive(s.sessionExpiresAt),
+    ).length;
+    if (sessionCount >= maxScans) {
+      throw new ScanCapacityError(sessionCount, maxScans);
+    }
+
+    const globalLimit = Math.max(maxScans * 5, 100);
+    if (db.scans.length >= globalLimit) {
+      throw new ScanCapacityError(db.scans.length, globalLimit);
     }
 
     const scanId = `scan_${crypto.randomBytes(6).toString('hex')}`;
     const record: ScanDetailRecord = {
       id: scanId,
+      sessionId,
+      sessionExpiresAt: computeExpiryDate().toISOString(),
       status: 'queued',
       targetUrl,
       score: null,
@@ -537,9 +725,11 @@ export class LocalJsonScanStore implements ScanStore {
     return { scanId, status: 'queued' };
   }
 
-  async getScan(id: string): Promise<ScanDetailRecord | null> {
+  async getScan(id: string, sessionId: string): Promise<ScanDetailRecord | null> {
     const db = await this.readDb();
-    const scan = db.scans.find((s) => s.id === id) || null;
+    const scan =
+      db.scans.find((s) => s.id === id && s.sessionId === sessionId && isLocalRecordActive(s.sessionExpiresAt)) ||
+      null;
     if (!scan) return null;
     const live = liveLogsMap.get(id);
     if (live && (!scan.logs || live.length >= scan.logs.length)) {
@@ -548,10 +738,17 @@ export class LocalJsonScanStore implements ScanStore {
     return scan;
   }
 
-  async deleteScan(id: string): Promise<boolean> {
+  async scanBelongsToSession(id: string, sessionId: string): Promise<boolean> {
+    const db = await this.readDb();
+    return db.scans.some(
+      (s) => s.id === id && s.sessionId === sessionId && isLocalRecordActive(s.sessionExpiresAt),
+    );
+  }
+
+  async deleteScan(id: string, sessionId: string): Promise<boolean> {
     const db = await this.readDb();
     const before = db.scans.length;
-    db.scans = db.scans.filter((s) => s.id !== id);
+    db.scans = db.scans.filter((s) => !(s.id === id && s.sessionId === sessionId));
     if (db.scans.length === before) return false;
     await this.writeDb(db);
     liveLogsMap.delete(id);
@@ -561,12 +758,15 @@ export class LocalJsonScanStore implements ScanStore {
 
   async updateChecklist(
     scanId: string,
+    sessionId: string,
     criterionId: string,
     status: 'pending' | 'pass' | 'fail' | 'not_applicable',
     reviewerNotes?: string,
   ): Promise<GuidedChecklistItem | null> {
     const db = await this.readDb();
-    const scan = db.scans.find((s) => s.id === scanId);
+    const scan = db.scans.find(
+      (s) => s.id === scanId && s.sessionId === sessionId && isLocalRecordActive(s.sessionExpiresAt),
+    );
     if (!scan) return null;
 
     const entryReport = scan.reportJson?.guidedChecklist.find((c) => c.criterionId === criterionId);
@@ -589,11 +789,14 @@ export class LocalJsonScanStore implements ScanStore {
 
   async updateIssueReview(
     scanId: string,
+    sessionId: string,
     clusterId: string,
     reviewStatus: 'open' | 'confirmed' | 'dismissed',
   ) {
     const db = await this.readDb();
-    const scan = db.scans.find((s) => s.id === scanId);
+    const scan = db.scans.find(
+      (s) => s.id === scanId && s.sessionId === sessionId && isLocalRecordActive(s.sessionExpiresAt),
+    );
     if (!scan || !scan.reportJson) return null;
     const cluster = scan.reportJson.clusteredIssues.find((c) => c.clusterId === clusterId);
     if (!cluster) return null;
@@ -606,9 +809,11 @@ export class LocalJsonScanStore implements ScanStore {
     return { score: newScore, reviewStatus };
   }
 
-  async continueScan(scanId: string, options: { urls?: string[]; batchSize?: number }) {
+  async continueScan(scanId: string, sessionId: string, options: { urls?: string[]; batchSize?: number }) {
     const db = await this.readDb();
-    const scan = db.scans.find((s) => s.id === scanId);
+    const scan = db.scans.find(
+      (s) => s.id === scanId && s.sessionId === sessionId && isLocalRecordActive(s.sessionExpiresAt),
+    );
     if (!scan || !scan.reportJson) return null;
 
     const existingReport = scan.reportJson;
@@ -636,6 +841,7 @@ export class LocalJsonScanStore implements ScanStore {
     }
 
     scan.status = 'running';
+    scan.sessionExpiresAt = computeExpiryDate().toISOString();
     await this.writeDb(db);
 
     const existingLogs = liveLogsMap.get(scanId) || existingReport.logs || [];
@@ -702,5 +908,94 @@ export class LocalJsonScanStore implements ScanStore {
     })();
 
     return { scanId, status: 'running', batchUrls: nextBatch };
+  }
+
+  async touchSession(sessionId: string, ttlMs = getSessionTtlMs()): Promise<void> {
+    const db = await this.readDb();
+    const nextIso = computeExpiryDate(ttlMs).toISOString();
+    let changed = false;
+    for (const s of db.scans) {
+      if (s.sessionId === sessionId) {
+        s.sessionExpiresAt = nextIso;
+        changed = true;
+      }
+    }
+    for (const p of db.authProfiles) {
+      if (p.sessionId === sessionId) {
+        p.sessionExpiresAt = nextIso;
+        changed = true;
+      }
+    }
+    if (changed) await this.writeDb(db);
+  }
+
+  async markSessionClosing(sessionId: string, graceMs = CLOSING_GRACE_MS): Promise<void> {
+    const db = await this.readDb();
+    const cutoffMs = Date.now() + graceMs;
+    const cutoffIso = new Date(cutoffMs).toISOString();
+    let changed = false;
+    for (const s of db.scans) {
+      if (s.sessionId === sessionId) {
+        const curMs = s.sessionExpiresAt ? new Date(s.sessionExpiresAt).getTime() : Infinity;
+        if (curMs > cutoffMs) {
+          s.sessionExpiresAt = cutoffIso;
+          changed = true;
+        }
+      }
+    }
+    for (const p of db.authProfiles) {
+      if (p.sessionId === sessionId) {
+        const curMs = p.sessionExpiresAt ? new Date(p.sessionExpiresAt).getTime() : Infinity;
+        if (curMs > cutoffMs) {
+          p.sessionExpiresAt = cutoffIso;
+          changed = true;
+        }
+      }
+    }
+    if (changed) await this.writeDb(db);
+  }
+
+  async purgeSession(sessionId: string): Promise<{ deletedScans: number; deletedProfiles: number }> {
+    const db = await this.readDb();
+    const scanIds = db.scans.filter((s) => s.sessionId === sessionId).map((s) => s.id);
+    const beforeScans = db.scans.length;
+    const beforeProfiles = db.authProfiles.length;
+    db.scans = db.scans.filter((s) => s.sessionId !== sessionId);
+    db.authProfiles = db.authProfiles.filter((p) => p.sessionId !== sessionId);
+    const deletedScans = beforeScans - db.scans.length;
+    const deletedProfiles = beforeProfiles - db.authProfiles.length;
+    if (deletedScans > 0 || deletedProfiles > 0) {
+      await this.writeDb(db);
+    }
+    await Promise.all(
+      scanIds.map(async (id) => {
+        liveLogsMap.delete(id);
+        await removeScanArtifacts(this.artifactsDir, id);
+      }),
+    );
+    return { deletedScans, deletedProfiles };
+  }
+
+  async purgeExpiredSessions(): Promise<{ deletedScans: number; deletedProfiles: number }> {
+    const db = await this.readDb();
+    const expiredIds = db.scans
+      .filter((s) => !isLocalRecordActive(s.sessionExpiresAt))
+      .map((s) => s.id);
+    const beforeScans = db.scans.length;
+    const beforeProfiles = db.authProfiles.length;
+    db.scans = db.scans.filter((s) => isLocalRecordActive(s.sessionExpiresAt));
+    db.authProfiles = db.authProfiles.filter((p) => isLocalRecordActive(p.sessionExpiresAt));
+    const deletedScans = beforeScans - db.scans.length;
+    const deletedProfiles = beforeProfiles - db.authProfiles.length;
+    if (deletedScans > 0 || deletedProfiles > 0) {
+      await this.writeDb(db);
+    }
+    await Promise.all(
+      expiredIds.map(async (id) => {
+        liveLogsMap.delete(id);
+        await removeScanArtifacts(this.artifactsDir, id);
+      }),
+    );
+    return { deletedScans, deletedProfiles };
   }
 }
