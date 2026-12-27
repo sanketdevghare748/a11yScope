@@ -2,11 +2,11 @@
 
 import { getApiUrl } from './api-url';
 
-export const SESSION_HEADER = 'x-accessflow-session';
-const SESSION_TOKEN_KEY = 'accessflow_session_token';
-const SESSION_META_KEY = 'accessflow_session_meta';
-export const INLINE_AUTH_STORAGE_KEY = 'accessflow_inline_storage_state';
-export const SESSION_RESET_EVENT = 'accessflow:session-reset';
+export const SESSION_HEADER = 'x-axloom-session';
+const SESSION_TOKEN_KEY = 'axloom_session_token';
+const SESSION_META_KEY = 'axloom_session_meta';
+export const INLINE_AUTH_STORAGE_KEY = 'axloom_inline_storage_state';
+export const SESSION_RESET_EVENT = 'axloom:session-reset';
 
 export interface SessionInfo {
   token: string;
@@ -97,7 +97,7 @@ async function requestSessionFromServer(existingToken: string | null): Promise<S
     }
     window.dispatchEvent(new CustomEvent(SESSION_RESET_EVENT, { detail: { reason: 'expired' } }));
   }
-  window.dispatchEvent(new CustomEvent('accessflow:session-updated', { detail: data }));
+  window.dispatchEvent(new CustomEvent('axloom:session-updated', { detail: data }));
   return data;
 }
 

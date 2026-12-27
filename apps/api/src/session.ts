@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
-export const SESSION_HEADER = 'x-accessflow-session';
+export const SESSION_HEADER = 'x-axloom-session';
 export const SESSION_QUERY_PARAM = 'st';
 export const CLOSING_GRACE_MS = 25_000;
 
@@ -9,7 +9,7 @@ const fallbackProcessSecret = crypto.randomBytes(32).toString('hex');
 
 function getSigningKey(): Buffer {
   const base = process.env.SESSION_SECRET || process.env.VAULT_ENCRYPTION_KEY || fallbackProcessSecret;
-  return crypto.createHmac('sha256', base).update('accessflow-ephemeral-session-v1').digest();
+  return crypto.createHmac('sha256', base).update('axloom-ephemeral-session-v1').digest();
 }
 
 export function getSessionTtlMinutes(): number {

@@ -36,7 +36,7 @@ app.get('/health', async () => {
   const defaultProvider = (process.env.AI_PROVIDER as AiProvider) || 'none';
   return {
     ok: true,
-    service: 'accessflow-api',
+    service: 'axloom-api',
     version: process.env.APP_VERSION || '0.1.0',
     commit: process.env.APP_COMMIT || 'local',
     mode: useLocalStandalone ? 'local_standalone' : 'postgres_bullmq',
@@ -367,7 +367,7 @@ app.get<{ Params: { id: string } }>('/api/scans/:id/pdf', async (request, reply)
   if (!scan || !scan.reportJson) return reply.code(404).send({ error: 'Completed report not found' });
   const pdf = await generatePdfBuffer(scan.reportJson as unknown as ScanReport, artifactsDir);
   reply.header('Content-Type', 'application/pdf');
-  reply.header('Content-Disposition', `attachment; filename="accessflow-${scan.id}.pdf"`);
+  reply.header('Content-Disposition', `attachment; filename="axloom-${scan.id}.pdf"`);
   return reply.send(pdf);
 });
 

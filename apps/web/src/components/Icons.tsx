@@ -169,3 +169,15 @@ export function InfoIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function AxLoomIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M7 4v16" />
+      <path d="M17 4v16" />
+      <path d="M4 9h16" />
+      <path d="M4 15h16" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

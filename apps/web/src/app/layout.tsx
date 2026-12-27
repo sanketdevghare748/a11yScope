@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ShieldCheckIcon } from '../components/Icons';
+import { AxLoomIcon } from '../components/Icons';
 import SessionControls from '../components/SessionControls';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'AccessFlow — WCAG 2.2 AA & Screen Reader Compliance Platform',
-  description: 'Stateful accessibility auditing, keyboard focus mapping, and NVDA speech verification for authenticated web applications.',
+  title: 'AxLoom — WCAG 2.2 AA, Keyboard & Screen Reader Compliance Platform',
+  description: 'Stateful accessibility auditing weaving DOM rules, keyboard focus maps, AXTree speech verification, and multimodal vision AI for authenticated web apps.',
 };
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0';
@@ -21,15 +21,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to main content
         </a>
 
-        <header className="sticky top-0 z-40 border-b border-stone-200/90 bg-white/85 backdrop-blur-md">
+        <header className="sticky top-0 z-40 border-b border-stone-200/90 bg-white/88 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
             <div className="flex items-center gap-7">
               <Link href="/" className="group flex items-center gap-2.5 focus-visible:rounded-lg">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 via-orange-600 to-amber-500 text-white shadow-sm shadow-orange-600/25 transition-transform group-hover:scale-105">
-                  <ShieldCheckIcon className="h-4.5 w-4.5" />
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-700 via-orange-600 to-amber-500 text-white shadow-sm shadow-orange-700/25 ring-1 ring-orange-800/15 transition-transform group-hover:scale-105">
+                  <AxLoomIcon className="h-4.5 w-4.5" />
                 </span>
                 <span className="text-[17px] font-bold tracking-tight text-stone-900">
-                  Access<span className="text-orange-600">Flow</span>
+                  Ax<span className="text-orange-600">Loom</span>
                 </span>
               </Link>
 
@@ -66,8 +66,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <footer className="mt-16 border-t border-stone-200/80 bg-white/75 py-6">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-4 text-xs text-stone-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-stone-800">
-                Access<span className="text-orange-600">Flow</span>
+              <span className="font-semibold text-stone-900">
+                Ax<span className="text-orange-600">Loom</span>
               </span>
               <span className="text-stone-300" aria-hidden="true">·</span>
               <span>Stateful DOM, Keyboard Focus, AXTree &amp; Multimodal Accessibility Auditing</span>

@@ -130,7 +130,7 @@ export default function ScanReportPage() {
       );
       return null;
     } catch {
-      setLoadError('Unable to reach the AccessFlow API server. Please verify the service is running.');
+      setLoadError('Unable to reach the AxLoom API server. Please verify the service is running.');
       return null;
     }
   }
@@ -473,7 +473,7 @@ export default function ScanReportPage() {
                 </a>
                 <a
                   href={withSessionQuery(`${apiBase}/api/scans/${scan.id}/vpat`, sessionToken)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:from-orange-700 hover:to-amber-600"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-700 via-orange-600 to-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:from-orange-800 hover:via-orange-700 hover:to-amber-600"
                 >
                   <DownloadIcon className="h-3.5 w-3.5" />
                   VPAT 2.5

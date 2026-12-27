@@ -560,8 +560,8 @@ export default function DashboardPage() {
             </h1>
             <InfoTooltip
               label="About Accessibility Workspace"
-              title="How AccessFlow Audits Work"
-              description="AccessFlow launches an isolated Chromium session to run a multi-engine accessibility audit beyond static DOM checks."
+              title="How AxLoom Audits Work"
+              description="AxLoom launches an isolated Chromium session to run a multi-engine accessibility audit beyond static DOM checks."
               points={[
                 'E1 DOM Rules: axe-core WCAG 2.2 A/AA rule evaluation',
                 'E2 Stateful Keyboard: real Tab traversal, focus traps & modal Esc tests',
@@ -653,7 +653,7 @@ export default function DashboardPage() {
         <AlertBanner
           variant="warning"
           title="Backend API Connection Lost"
-          message="Unable to reach the AccessFlow API service. Dashboard data will refresh automatically once connection is restored."
+          message="Unable to reach the AxLoom API service. Dashboard data will refresh automatically once connection is restored."
         />
       )}
 
@@ -673,7 +673,7 @@ export default function DashboardPage() {
                 <InfoTooltip
                   label="About Configure Audit"
                   title="Configure Audit Parameters"
-                  description="Control how deeply AccessFlow crawls and interacts with your application."
+                  description="Control how deeply AxLoom crawls and interacts with your application."
                   points={[
                     'Max Pages & States: controls route breadth and modal/dropdown exploration',
                     'Safe-Mode Guardrails: blocks DELETE/PATCH requests and logout/checkout buttons',
@@ -1013,7 +1013,7 @@ export default function DashboardPage() {
               <button
                 type="submit"
                 disabled={submitting || quotaFull}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-500 px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-orange-600/20 hover:from-orange-700 hover:to-amber-600 disabled:cursor-not-allowed disabled:opacity-55"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-700 via-orange-600 to-amber-500 px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-orange-700/20 hover:from-orange-800 hover:via-orange-700 hover:to-amber-600 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <ShieldCheckIcon className="h-4 w-4" />
                 {submitting ? 'Queuing Audit...' : `Run Audit (${selectedCriteria.length} Criteria)`}
