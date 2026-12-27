@@ -50,6 +50,8 @@ model Project {
 
 model AuthProfile {
   id                    String    @id @default(cuid())
+  sessionId             String    @default("legacy")
+  sessionExpiresAt      DateTime?
   name                  String
   roleLabel             String    @default("Standard User")
   authMode              String    // storage_state | login_script | local_bridge
@@ -59,10 +61,15 @@ model AuthProfile {
   project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   scans                 ScanRun[]
   createdAt             DateTime  @default(now())
+
+  @@index([sessionId])
+  @@index([sessionExpiresAt])
 }
 
 model ScanRun {
   id               String                 @id @default(cuid())
+  sessionId        String                 @default("legacy")
+  sessionExpiresAt DateTime?
   status           String                 @default("queued") // queued | running | completed | failed
   targetUrl        String
   score            Int?
@@ -80,6 +87,9 @@ model ScanRun {
   guidedChecklist  GuidedChecklistEntry[]
   startedAt        DateTime               @default(now())
   completedAt      DateTime?
+
+  @@index([sessionId])
+  @@index([sessionExpiresAt])
 }
 
 model IssueClusterRecord {

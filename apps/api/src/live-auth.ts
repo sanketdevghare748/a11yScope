@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright';
 import { encryptStorageState } from '@a11yscope/scanner';
+import { extractSessionToken, requireSessionId, verifySessionToken } from './session.js';
 import type { ScanStore } from './store.js';
 
 interface LiveAuthSession {
   id: string;
+  ownerSessionId: string;
   name: string;
   roleLabel: string;
   loginUrl: string;
@@ -19,6 +21,13 @@ interface LiveAuthSession {
 }
 
 const sessions = new Map<string, LiveAuthSession>();
+
+export async function closeLiveAuthSessionsForOwner(ownerSessionId: string) {
+  const toClose = [...sessions.values()]
+    .filter((s) => s.ownerSessionId === ownerSessionId)
+    .map((s) => s.id);
+  await Promise.all(toClose.map((id) => closeSession(id)));
+}
 
 async function closeSession(id: string) {
   const s = sessions.get(id);
@@ -39,6 +48,9 @@ export function registerLiveAuthRoutes(app: FastifyInstance, store: ScanStore) {
   app.post<{
     Body: { loginUrl: string; name: string; roleLabel?: string };
   }>('/api/live-auth/sessions', async (request, reply) => {
+    const ownerSessionId = requireSessionId(request, reply);
+    if (!ownerSessionId) return;
+
     const { loginUrl, name, roleLabel } = request.body;
     if (!loginUrl) return reply.code(400).send({ error: 'loginUrl is required' });
 
@@ -50,6 +62,7 @@ export function registerLiveAuthRoutes(app: FastifyInstance, store: ScanStore) {
 
     const session: LiveAuthSession = {
       id,
+      ownerSessionId,
       name: name || new URL(loginUrl).hostname,
       roleLabel: roleLabel || 'Authenticated User',
       loginUrl,
@@ -89,8 +102,9 @@ export function registerLiveAuthRoutes(app: FastifyInstance, store: ScanStore) {
     '/ws/live-auth/:sessionId',
     { websocket: true },
     (socket, request) => {
+      const callerSessionId = verifySessionToken(extractSessionToken(request));
       const session = sessions.get(request.params.sessionId);
-      if (!session) {
+      if (!session || !callerSessionId || session.ownerSessionId !== callerSessionId) {
         socket.send(JSON.stringify({ type: 'error', message: 'Live login session expired or not found.' }));
         socket.close();
         return;
@@ -143,8 +157,13 @@ export function registerLiveAuthRoutes(app: FastifyInstance, store: ScanStore) {
   app.post<{ Params: { sessionId: string } }>(
     '/api/live-auth/sessions/:sessionId/capture',
     async (request, reply) => {
+      const ownerSessionId = requireSessionId(request, reply);
+      if (!ownerSessionId) return;
+
       const session = sessions.get(request.params.sessionId);
-      if (!session) return reply.code(404).send({ error: 'Live login session not found or expired' });
+      if (!session || session.ownerSessionId !== ownerSessionId) {
+        return reply.code(404).send({ error: 'Live login session not found or expired' });
+      }
 
       const state = await session.context.storageState();
       const encryptedStorageState = encryptStorageState(JSON.stringify(state));
@@ -155,7 +174,7 @@ export function registerLiveAuthRoutes(app: FastifyInstance, store: ScanStore) {
       const earliestExpirySec = futureExpiries.length > 0 ? Math.min(...futureExpiries) : null;
       const expiresAt = earliestExpirySec ? new Date(earliestExpirySec * 1000).toISOString() : null;
 
-      const profile = await store.createAuthProfile({
+      const profile = await store.createAuthProfile(ownerSessionId, {
         targetUrl: session.page.url() || session.loginUrl,
         name: session.name,
         roleLabel: session.roleLabel,
@@ -184,7 +203,13 @@ export function registerLiveAuthRoutes(app: FastifyInstance, store: ScanStore) {
 
   app.delete<{ Params: { sessionId: string } }>(
     '/api/live-auth/sessions/:sessionId',
-    async (request) => {
+    async (request, reply) => {
+      const ownerSessionId = requireSessionId(request, reply);
+      if (!ownerSessionId) return;
+      const session = sessions.get(request.params.sessionId);
+      if (session && session.ownerSessionId !== ownerSessionId) {
+        return reply.code(404).send({ error: 'Live login session not found' });
+      }
       await closeSession(request.params.sessionId);
       return { ok: true };
     },
