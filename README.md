@@ -1,4 +1,4 @@
-# AccessFlow — Stateful WCAG 2.2 AA, Keyboard, Focus & Screen Reader Platform
+# AxLoom — Stateful WCAG 2.2 AA, Keyboard, Focus & Screen Reader Platform
 
 An open-architecture TypeScript SaaS platform built for **authenticated web applications**, closing the ~65% compliance gap left by `axe-core`-only scanners.
 

@@ -51,7 +51,7 @@ export default function SessionControls() {
 
     const onUpdate = () => syncMeta();
     const onReset = () => syncMeta();
-    window.addEventListener('accessflow:session-updated', onUpdate);
+    window.addEventListener('axloom:session-updated', onUpdate);
     window.addEventListener(SESSION_RESET_EVENT, onReset);
 
     const timer = setInterval(() => {
@@ -61,7 +61,7 @@ export default function SessionControls() {
     return () => {
       active = false;
       clearInterval(timer);
-      window.removeEventListener('accessflow:session-updated', onUpdate);
+      window.removeEventListener('axloom:session-updated', onUpdate);
       window.removeEventListener(SESSION_RESET_EVENT, onReset);
     };
   }, []);

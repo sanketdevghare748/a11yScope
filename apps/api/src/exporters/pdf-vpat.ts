@@ -77,20 +77,20 @@ export async function renderExecutiveHtmlReport(report: ScanReport, artifactsDir
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>AccessFlow WCAG 2.2 AA Audit Report - ${escapeHtml(report.targetUrl)}</title>
+<title>AxLoom WCAG 2.2 AA Audit Report - ${escapeHtml(report.targetUrl)}</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #0f172a; margin: 32px; line-height: 1.45; }
-  h1 { font-size: 24px; margin-bottom: 4px; }
-  .meta { color: #475569; font-size: 13px; margin-bottom: 24px; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1c1917; background: #ffffff; margin: 32px; line-height: 1.45; }
+  h1 { font-size: 24px; margin-bottom: 4px; color: #1c1917; }
+  .meta { color: #57534e; font-size: 13px; margin-bottom: 24px; }
   .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 28px; }
-  .kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; background: #f8fafc; }
-  .kpi .val { font-size: 26px; font-weight: 700; color: #1d4ed8; }
-  .kpi .lbl { font-size: 12px; color: #475569; }
+  .kpi { border: 1px solid #e7e5e4; border-radius: 8px; padding: 14px; background: #faf9f7; }
+  .kpi .val { font-size: 26px; font-weight: 700; color: #c2410c; }
+  .kpi .lbl { font-size: 12px; color: #57534e; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 28px; }
-  th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; vertical-align: top; }
-  th { background: #f1f5f9; font-weight: 600; }
-  code { font-size: 11px; background: #f1f5f9; padding: 2px 4px; border-radius: 4px; }
-  .nvda { margin-top: 4px; color: #7c3aed; font-size: 11px; }
+  th, td { border: 1px solid #e7e5e4; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f5f5f4; font-weight: 600; }
+  code { font-size: 11px; background: #f5f5f4; padding: 2px 4px; border-radius: 4px; }
+  .nvda { margin-top: 4px; color: #c2410c; font-size: 11px; }
   .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; }
   .sev-critical { background: #fee2e2; color: #991b1b; }
   .sev-serious { background: #ffedd5; color: #9a3412; }

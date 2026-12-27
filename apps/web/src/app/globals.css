@@ -7,9 +7,12 @@
 body {
   background-color: #faf9f7;
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(251, 146, 60, 0.14), transparent),
-    radial-gradient(ellipse 50% 35% at 100% 0%, rgba(250, 204, 21, 0.1), transparent);
-  background-repeat: no-repeat;
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(234, 88, 12, 0.14), transparent),
+    radial-gradient(ellipse 50% 35% at 100% 0%, rgba(245, 158, 11, 0.11), transparent),
+    linear-gradient(to right, rgba(28, 25, 23, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 25, 23, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+  background-repeat: no-repeat, no-repeat, repeat, repeat;
   color: #1c1917;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
@@ -37,15 +40,16 @@ button:not(:disabled):active,
 }
 
 *:focus-visible {
-  outline: 2.5px solid #ea580c;
+  outline: 2.5px solid #c2410c;
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(251, 146, 60, 0.22);
 }
 
 .skip-link {
   position: absolute;
   left: -9999px;
   top: 0;
-  background: #ea580c;
+  background: #c2410c;
   color: #ffffff;
   padding: 10px 16px;
   font-weight: 600;
